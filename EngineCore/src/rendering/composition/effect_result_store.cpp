@@ -2,6 +2,7 @@
 
 #include "common/log.h"
 #include "common/lz4_compression.h"
+#include "common/rgba8_shuffle.h"
 #include "common/utilities.h"
 #include "gpu/gl_helpers.h"
 
@@ -110,68 +111,6 @@ bool header_matches_key(
            header.height == key.output_height &&
            header.row_bytes == header.width * 4u &&
            header.quality_tier == key.quality_tier;
-}
-
-bool shuffle_rgba8_top_to_bottom(
-    const std::vector<std::uint8_t>& input_pixels,
-    std::uint32_t width,
-    std::uint32_t height,
-    std::vector<std::uint8_t>* out_bytes) {
-    if (!out_bytes) {
-        return false;
-    }
-    const std::uint64_t raw_bytes64 = pixel_bytes(width, height);
-    if (raw_bytes64 == 0u ||
-        raw_bytes64 >
-            static_cast<std::uint64_t>((std::numeric_limits<std::size_t>::max)())) {
-        return false;
-    }
-    const std::size_t raw_bytes = static_cast<std::size_t>(raw_bytes64);
-    if (input_pixels.size() != raw_bytes) {
-        return false;
-    }
-    const std::size_t pixel_count =
-        static_cast<std::size_t>(width) * static_cast<std::size_t>(height);
-    out_bytes->assign(raw_bytes, 0u);
-    for (std::size_t pixel_index = 0u; pixel_index < pixel_count; ++pixel_index) {
-        const std::size_t rgba_offset = pixel_index * 4u;
-        for (std::size_t channel = 0u; channel < 4u; ++channel) {
-            (*out_bytes)[channel * pixel_count + pixel_index] =
-                input_pixels[rgba_offset + channel];
-        }
-    }
-    return true;
-}
-
-bool unshuffle_rgba8_top_to_bottom(
-    const std::vector<std::uint8_t>& shuffled_bytes,
-    std::uint32_t width,
-    std::uint32_t height,
-    std::vector<std::uint8_t>* out_pixels) {
-    if (!out_pixels) {
-        return false;
-    }
-    const std::uint64_t raw_bytes64 = pixel_bytes(width, height);
-    if (raw_bytes64 == 0u ||
-        raw_bytes64 >
-            static_cast<std::uint64_t>((std::numeric_limits<std::size_t>::max)())) {
-        return false;
-    }
-    const std::size_t raw_bytes = static_cast<std::size_t>(raw_bytes64);
-    if (shuffled_bytes.size() != raw_bytes) {
-        return false;
-    }
-    const std::size_t pixel_count =
-        static_cast<std::size_t>(width) * static_cast<std::size_t>(height);
-    out_pixels->assign(raw_bytes, 0u);
-    for (std::size_t pixel_index = 0u; pixel_index < pixel_count; ++pixel_index) {
-        const std::size_t rgba_offset = pixel_index * 4u;
-        for (std::size_t channel = 0u; channel < 4u; ++channel) {
-            (*out_pixels)[rgba_offset + channel] =
-                shuffled_bytes[channel * pixel_count + pixel_index];
-        }
-    }
-    return true;
 }
 
 } // namespace
@@ -573,46 +512,40 @@ EffectResultStore::BudgetCleanupResult EffectResultStore::cleanupForBudget(
         result.deleted_bytes += entry.size_bytes;
     }
     result.remaining_bytes = total_bytes;
+    result.replaced_bytes = keep_bytes;
     return result;
 }
 
 void EffectResultStore::processLoadJob(const Job& job) {
     const std::uint64_t key_hash = hash_frame_cache_key(job.key);
-    auto clear_pending = [&]() {
+    auto note_load_failure = [&]() {
         std::lock_guard<std::mutex> lock(m_mutex);
+        ++m_stats.load_failures;
         m_pending_reads.erase(key_hash);
     };
 
     const std::string path = cachePathForKey(job.key);
     if (path.empty()) {
-        std::lock_guard<std::mutex> lock(m_mutex);
-        ++m_stats.load_failures;
-        clear_pending();
+        note_load_failure();
         return;
     }
 
     std::error_code ec;
     if (!fs::is_regular_file(fs::path(path), ec) || ec) {
-        std::lock_guard<std::mutex> lock(m_mutex);
-        ++m_stats.load_failures;
-        clear_pending();
+        note_load_failure();
         return;
     }
 
     std::ifstream in(path, std::ios::binary | std::ios::ate);
     if (!in.is_open()) {
-        std::lock_guard<std::mutex> lock(m_mutex);
-        ++m_stats.load_failures;
-        clear_pending();
+        note_load_failure();
         return;
     }
     const std::streamsize file_size = in.tellg();
     if (file_size < static_cast<std::streamsize>(sizeof(EffectResultStoreHeader))) {
         in.close();
         remove_file_if_exists(path);
-        std::lock_guard<std::mutex> lock(m_mutex);
-        ++m_stats.load_failures;
-        clear_pending();
+        note_load_failure();
         return;
     }
     in.seekg(0, std::ios::beg);
@@ -622,9 +555,7 @@ void EffectResultStore::processLoadJob(const Job& job) {
     if (!in || !header_matches_key(header, job.key)) {
         in.close();
         remove_file_if_exists(path);
-        std::lock_guard<std::mutex> lock(m_mutex);
-        ++m_stats.load_failures;
-        clear_pending();
+        note_load_failure();
         return;
     }
 
@@ -639,9 +570,7 @@ void EffectResultStore::processLoadJob(const Job& job) {
             static_cast<std::uint64_t>((std::numeric_limits<std::size_t>::max)())) {
         in.close();
         remove_file_if_exists(path);
-        std::lock_guard<std::mutex> lock(m_mutex);
-        ++m_stats.load_failures;
-        clear_pending();
+        note_load_failure();
         return;
     }
 
@@ -654,9 +583,7 @@ void EffectResultStore::processLoadJob(const Job& job) {
     if (!in || in.peek() != std::ifstream::traits_type::eof()) {
         in.close();
         remove_file_if_exists(path);
-        std::lock_guard<std::mutex> lock(m_mutex);
-        ++m_stats.load_failures;
-        clear_pending();
+        note_load_failure();
         return;
     }
     in.close();
@@ -668,9 +595,7 @@ void EffectResultStore::processLoadJob(const Job& job) {
             static_cast<std::size_t>(expected_uncompressed_bytes),
             &shuffled_bytes)) {
         remove_file_if_exists(path);
-        std::lock_guard<std::mutex> lock(m_mutex);
-        ++m_stats.load_failures;
-        clear_pending();
+        note_load_failure();
         return;
     }
 
@@ -678,15 +603,13 @@ void EffectResultStore::processLoadJob(const Job& job) {
     ready_read.key = job.key;
     ready_read.width = header.width;
     ready_read.height = header.height;
-    if (!unshuffle_rgba8_top_to_bottom(
+    if (!unshuffle_rgba8_from_channel_major(
             shuffled_bytes,
             header.width,
             header.height,
             &ready_read.pixels_top_to_bottom)) {
         remove_file_if_exists(path);
-        std::lock_guard<std::mutex> lock(m_mutex);
-        ++m_stats.load_failures;
-        clear_pending();
+        note_load_failure();
         return;
     }
 
@@ -702,28 +625,29 @@ void EffectResultStore::processLoadJob(const Job& job) {
 
 void EffectResultStore::processStoreJob(const Job& job) {
     const std::uint64_t key_hash = hash_frame_cache_key(job.key);
-    auto clear_pending = [&]() {
+    auto clear_pending_write = [&]() {
         std::lock_guard<std::mutex> lock(m_mutex);
+        m_pending_writes.erase(key_hash);
+    };
+    auto note_store_failure = [&]() {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        ++m_stats.store_failures;
         m_pending_writes.erase(key_hash);
     };
 
     const std::string path = cachePathForKey(job.key);
     if (path.empty()) {
-        std::lock_guard<std::mutex> lock(m_mutex);
-        ++m_stats.store_failures;
-        clear_pending();
+        note_store_failure();
         return;
     }
 
     std::vector<std::uint8_t> shuffled_bytes;
-    if (!shuffle_rgba8_top_to_bottom(
+    if (!shuffle_rgba8_to_channel_major(
             job.pixels_top_to_bottom,
             job.width,
             job.height,
             &shuffled_bytes)) {
-        std::lock_guard<std::mutex> lock(m_mutex);
-        ++m_stats.store_failures;
-        clear_pending();
+        note_store_failure();
         return;
     }
 
@@ -732,9 +656,7 @@ void EffectResultStore::processStoreJob(const Job& job) {
             shuffled_bytes.data(),
             shuffled_bytes.size(),
             &compressed_bytes)) {
-        std::lock_guard<std::mutex> lock(m_mutex);
-        ++m_stats.store_failures;
-        clear_pending();
+        note_store_failure();
         return;
     }
 
@@ -751,8 +673,8 @@ void EffectResultStore::processStoreJob(const Job& job) {
             std::lock_guard<std::mutex> lock(m_mutex);
             ++m_stats.budget_rejections;
             ++m_stats.store_failures;
+            m_pending_writes.erase(key_hash);
         }
-        clear_pending();
         return;
     }
 
@@ -766,8 +688,8 @@ void EffectResultStore::processStoreJob(const Job& job) {
         {
             std::lock_guard<std::mutex> lock(m_mutex);
             ++m_stats.store_failures;
+            m_pending_writes.erase(key_hash);
         }
-        clear_pending();
         return;
     }
 
@@ -808,11 +730,15 @@ void EffectResultStore::processStoreJob(const Job& job) {
             &m_stats,
             static_cast<std::uint64_t>(compressed_bytes.size()),
             static_cast<std::uint64_t>(shuffled_bytes.size()));
-        m_stats.current_bytes = cleanup.remaining_bytes + entry_bytes;
+        const std::uint64_t current_without_replaced =
+            cleanup.remaining_bytes > cleanup.replaced_bytes
+                ? cleanup.remaining_bytes - cleanup.replaced_bytes
+                : 0u;
+        m_stats.current_bytes = current_without_replaced + entry_bytes;
         m_stats.peak_bytes =
             (std::max)(m_stats.peak_bytes, m_stats.current_bytes);
     }
-    clear_pending();
+    clear_pending_write();
 }
 
 void EffectResultStore::processTrimJob() {

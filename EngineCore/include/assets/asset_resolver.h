@@ -103,7 +103,7 @@ public:
      * `hashHex` must be a non-empty hex string (0-9, a-f, A-F). Non-hex input
      * returns an empty string so callers cannot accidentally escape the cache
      * root through path traversal. `extension` is appended verbatim (a leading
-     * dot is expected, e.g. ".rgba"). The cache root directory is created by
+     * dot is expected, e.g. ".cache"). The cache root directory is created by
      * the underlying `getPrefDir` helper; the cache file itself is not.
      */
     std::string makeDisposableCachePath(

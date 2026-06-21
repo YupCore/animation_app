@@ -89,6 +89,7 @@ private:
     struct BudgetCleanupResult {
         std::uint64_t deleted_entries = 0u;
         std::uint64_t deleted_bytes = 0u;
+        std::uint64_t replaced_bytes = 0u;
         std::uint64_t remaining_bytes = 0u;
     };
 

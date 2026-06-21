@@ -102,9 +102,9 @@ TEST(AssetResolverTest, MakeDisposableCachePathConcatenatesHashUnderRoot) {
     const std::string mediaRoot = resolver.getMediaCacheRoot();
 
     const std::string path = resolver.makeDisposableCachePath(
-        mediaRoot, "deadbeef1234", ".rgba");
+        mediaRoot, "deadbeef1234", ".cache");
 
-    EXPECT_EQ(path, mediaRoot + "deadbeef1234.rgba");
+    EXPECT_EQ(path, mediaRoot + "deadbeef1234.cache");
 
     fs::remove_all(root);
 }
