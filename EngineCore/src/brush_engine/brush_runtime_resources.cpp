@@ -9,6 +9,7 @@
 #include "io/media/media_importer.h"
 #include "common/log.h"
 #include "common/utilities.h"
+#include "rendering/render_debug.h"
 
 namespace AnimationAPP {
 
@@ -66,6 +67,19 @@ bool create_texture_array_from_decoded(const AnimatedBrushTipDecoded& decoded,
     texture_array_desc.type = GL_UNSIGNED_BYTE;
     texture_array_desc.usage_intent = ResourceUsageIntent::SourceTexture;
     texture_array_desc.restore_policy = GpuResourceRestorePolicy::Rebuildable;
+    if (render_debug_enabled()) {
+        ENGINE_LOG(
+            "[render.debug] create_texture_array_from_decoded name=%s size=%dx%dx%d bpp=%d bytes=%zu internal=0x%x format=0x%x",
+            decoded.name.c_str(),
+            decoded.cellWidth,
+            decoded.cellHeight,
+            decoded.cellCount,
+            decoded.bytesPerPixel,
+            decoded.layerPixels.size(),
+            internal_format,
+            format);
+        render_debug_log_gl_errors("create_texture_array_from_decoded before Texture::create");
+    }
     if (!texture_array->create(
             decoded.name,
             texture_array_desc,
@@ -74,6 +88,13 @@ bool create_texture_array_from_decoded(const AnimatedBrushTipDecoded& decoded,
     }
 
     texture_array->setParameters(GL_LINEAR, GL_LINEAR, GL_CLAMP_TO_EDGE, GL_CLAMP_TO_EDGE);
+    if (render_debug_enabled()) {
+        ENGINE_LOG(
+            "[render.debug] create_texture_array_from_decoded created id=%u name=%s",
+            texture_array->getID(),
+            decoded.name.c_str());
+        render_debug_log_gl_errors("create_texture_array_from_decoded after setParameters");
+    }
     out_texture_array = std::move(texture_array);
     return true;
 }
@@ -172,6 +193,14 @@ bool load_main_brush_runtime_resources(const BrushSettings& settings,
     }
 
     const std::string extension = lowercase_extension(resolved_path);
+    if (render_debug_enabled()) {
+        ENGINE_LOG(
+            "[render.debug] load_main_brush_runtime_resources uri=%s path=%s ext=%s",
+            settings.brushTipURI.c_str(),
+            resolved_path.c_str(),
+            extension.c_str());
+        render_debug_log_gl_errors("load_main_brush_runtime_resources before load");
+    }
     if (extension == ".gih" || extension == ".gbr") {
         const auto animated_tip = AnimatedBrushTipLoader::decode(resolved_path);
         std::shared_ptr<Texture> texture_array;
@@ -194,6 +223,9 @@ bool load_main_brush_runtime_resources(const BrushSettings& settings,
         ENGINE_LOG("Loaded animated brush tip from URI: %s (%d layers)",
                    settings.brushTipURI.c_str(),
                    animated_tip->cellCount);
+        if (render_debug_enabled()) {
+            render_debug_log_gl_errors("load_main_brush_runtime_resources after animated load");
+        }
         return true;
     }
 

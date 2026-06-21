@@ -121,6 +121,15 @@ bool create_outline_texture(
     desc.type = GL_UNSIGNED_BYTE;
     desc.usage_intent = ResourceUsageIntent::SourceTexture;
     desc.restore_policy = GpuResourceRestorePolicy::Rebuildable;
+    if (render_debug_enabled()) {
+        ENGINE_LOG(
+            "[render.debug] create_outline_texture name=%s size=%dx%d bytes=%zu",
+            name ? name : "<null>",
+            width,
+            height,
+            outline.size());
+        render_debug_log_gl_errors("create_outline_texture before Texture::create");
+    }
     if (!texture->create(name, desc, outline.data())) {
         return false;
     }
@@ -147,6 +156,16 @@ bool create_outline_texture_array(
     desc.type = GL_UNSIGNED_BYTE;
     desc.usage_intent = ResourceUsageIntent::SourceTexture;
     desc.restore_policy = GpuResourceRestorePolicy::Rebuildable;
+    if (render_debug_enabled()) {
+        ENGINE_LOG(
+            "[render.debug] create_outline_texture_array name=%s size=%dx%dx%d bytes=%zu",
+            name ? name : "<null>",
+            width,
+            height,
+            layers,
+            outline.size());
+        render_debug_log_gl_errors("create_outline_texture_array before Texture::create");
+    }
     if (!texture_array->create(name, desc, outline.data())) {
         return false;
     }
@@ -181,6 +200,17 @@ bool BrushToolState::setBakeContext(
     m_programs = programs;
     m_brushSettingsUbo = brush_settings_ubo;
     m_quadMesh = quad_mesh;
+    if (render_debug_enabled()) {
+        ENGINE_LOG(
+            "[render.debug] BrushToolState::setBakeContext programs=%p ubo=%p quad=%p quad_valid=%d brushTipURI=%s maskURI=%s",
+            static_cast<void*>(programs),
+            static_cast<void*>(brush_settings_ubo),
+            static_cast<void*>(quad_mesh),
+            quad_mesh && quad_mesh->isValid() ? 1 : 0,
+            m_settings.brushTipURI.c_str(),
+            m_settings.maskURI.c_str());
+        render_debug_log_gl_errors("BrushToolState::setBakeContext begin");
+    }
     if (!ensureDerivedGpuResources()) {
         ENGINE_LOG_ERROR(
             "BrushToolState::setBakeContext - failed to prepare derived GPU resources programs=%p ubo=%p quad=%p brushTipURI=%s maskURI=%s",
@@ -194,10 +224,28 @@ bool BrushToolState::setBakeContext(
     return true;
 }
 
+void BrushToolState::clearBakeContext(BrushProgramSet* programs) {
+    if (programs && m_programs != programs) {
+        return;
+    }
+    m_programs = nullptr;
+    m_brushSettingsUbo = nullptr;
+    m_quadMesh = nullptr;
+}
+
 int BrushToolState::applySettings(const BrushSettings& settings) {
     const std::string previous_brush_tip_uri = m_settings.brushTipURI;
     const std::string previous_mask_uri = m_settings.maskURI;
     BrushRuntimeResources next_runtime = m_resources;
+    if (render_debug_enabled()) {
+        ENGINE_LOG(
+            "[render.debug] BrushToolState::applySettings begin oldTip=%s newTip=%s oldMask=%s newMask=%s",
+            previous_brush_tip_uri.c_str(),
+            settings.brushTipURI.c_str(),
+            previous_mask_uri.c_str(),
+            settings.maskURI.c_str());
+        render_debug_log_gl_errors("BrushToolState::applySettings begin");
+    }
 
     if (settings.brushTipURI.empty()) {
         clear_main_brush_runtime_resources(next_runtime);
@@ -262,19 +310,39 @@ bool BrushToolState::reloadResources() {
 }
 
 void BrushToolState::releaseGpuResourcesForContextLoss() {
+    clearBakeContext(nullptr);
     clear_main_brush_runtime_resources(m_resources);
     clear_mask_brush_runtime_resources(m_resources);
     m_resources.noiseMap.reset();
 }
 
 bool BrushToolState::ensureDerivedGpuResources() {
+    if (render_debug_enabled()) {
+        ENGINE_LOG(
+            "[render.debug] BrushToolState::ensureDerivedGpuResources begin noise=%p tip_tex=%p tip_array=%p outline_tex=%p outline_array=%p programs=%p ubo=%p quad=%p",
+            static_cast<void*>(m_resources.noiseMap.get()),
+            static_cast<void*>(m_resources.brushTexture.get()),
+            static_cast<void*>(m_resources.brushTextureArray.get()),
+            static_cast<void*>(m_resources.brushTipOutlineTexture.get()),
+            static_cast<void*>(m_resources.brushTipOutlineTextureArray.get()),
+            static_cast<void*>(m_programs),
+            static_cast<void*>(m_brushSettingsUbo),
+            static_cast<void*>(m_quadMesh));
+        render_debug_log_gl_errors("BrushToolState::ensureDerivedGpuResources begin");
+    }
     if (!loadNoiseMap()) {
         ENGINE_LOG_ERROR("BrushToolState::ensureDerivedGpuResources - noise map load failed");
         return false;
     }
+    if (render_debug_enabled()) {
+        render_debug_log_gl_errors("BrushToolState::ensureDerivedGpuResources after loadNoiseMap");
+    }
     if (!rebuildBrushTipOutlineCache()) {
         ENGINE_LOG_ERROR("BrushToolState::ensureDerivedGpuResources - brush tip outline cache rebuild failed");
         return false;
+    }
+    if (render_debug_enabled()) {
+        render_debug_log_gl_errors("BrushToolState::ensureDerivedGpuResources after rebuildBrushTipOutlineCache");
     }
     return true;
 }
@@ -357,7 +425,30 @@ bool BrushToolState::bakeBrushTipCoverageLayer(
     std::vector<std::uint8_t>* out_coverage) {
     if (!out_coverage || width <= 0 || height <= 0 || !m_brushSettingsUbo ||
         !m_quadMesh || !m_quadMesh->isValid() || !m_programs) {
+        if (render_debug_enabled()) {
+            ENGINE_LOG(
+                "[render.debug] bakeBrushTipCoverageLayer reject out=%p size=%dx%d ubo=%p quad=%p quad_valid=%d programs=%p",
+                static_cast<void*>(out_coverage),
+                width,
+                height,
+                static_cast<void*>(m_brushSettingsUbo),
+                static_cast<void*>(m_quadMesh),
+                m_quadMesh && m_quadMesh->isValid() ? 1 : 0,
+                static_cast<void*>(m_programs));
+        }
         return false;
+    }
+    if (render_debug_enabled()) {
+        ENGINE_LOG(
+            "[render.debug] bakeBrushTipCoverageLayer begin size=%dx%d layer=%.3f tip_tex=%u tip_array=%u mask_tex=%u mask_array=%u",
+            width,
+            height,
+            layer_index,
+            m_resources.brushTexture ? m_resources.brushTexture->getID() : 0u,
+            m_resources.brushTextureArray ? m_resources.brushTextureArray->getID() : 0u,
+            m_resources.maskTexture ? m_resources.maskTexture->getID() : 0u,
+            m_resources.maskTextureArray ? m_resources.maskTextureArray->getID() : 0u);
+        render_debug_log_gl_errors("bakeBrushTipCoverageLayer begin");
     }
 
     BrushSettings bake_settings = m_settings;
@@ -368,8 +459,42 @@ bool BrushToolState::bakeBrushTipCoverageLayer(
             ? BrushType::Texture
             : BrushType::Standard;
 
+    if (render_debug_enabled()) {
+        GLint array_buffer = 0;
+        GLint uniform_buffer = 0;
+        GLint uniform_binding0 = 0;
+        glGetIntegerv(GL_ARRAY_BUFFER_BINDING, &array_buffer);
+        glGetIntegerv(GL_UNIFORM_BUFFER_BINDING, &uniform_buffer);
+        glGetIntegeri_v(GL_UNIFORM_BUFFER_BINDING, 0, &uniform_binding0);
+        GLint ubo_size = -1;
+        const GLuint ubo_id = m_brushSettingsUbo ? m_brushSettingsUbo->getID() : 0u;
+        if (ubo_id != 0u) {
+            GLint previous_ubo = 0;
+            glGetIntegerv(GL_UNIFORM_BUFFER_BINDING, &previous_ubo);
+            glBindBuffer(GL_UNIFORM_BUFFER, ubo_id);
+            glGetBufferParameteriv(GL_UNIFORM_BUFFER, GL_BUFFER_SIZE, &ubo_size);
+            glBindBuffer(GL_UNIFORM_BUFFER, static_cast<GLuint>(previous_ubo));
+        }
+        ENGINE_LOG(
+            "[render.debug] bakeBrushTipCoverageLayer before ubo update settings_type=%d bake_type=%d brush_tip_uri=%s array_buffer=%d uniform_buffer=%d uniform_binding0=%d ubo=%u is_buffer=%d ubo_size=%d expected_ubo_size=%zu",
+            static_cast<int>(m_settings.type),
+            static_cast<int>(bake_settings.type),
+            m_settings.brushTipURI.c_str(),
+            array_buffer,
+            uniform_buffer,
+            uniform_binding0,
+            ubo_id,
+            glIsBuffer(ubo_id) ? 1 : 0,
+            ubo_size,
+            m_brushSettingsUbo ? m_brushSettingsUbo->getDesc().size : 0u);
+        render_debug_log_gl_errors("bakeBrushTipCoverageLayer before ubo update");
+    }
+
     m_brushSettingsUbo->update(make_brush_settings_layout(bake_settings));
     m_brushSettingsUbo->bindBase(0);
+    if (render_debug_enabled()) {
+        render_debug_log_gl_errors("bakeBrushTipCoverageLayer after ubo update");
+    }
 
     Framebuffer coverage_target;
     if (!coverage_target.create(
@@ -384,19 +509,66 @@ bool BrushToolState::bakeBrushTipCoverageLayer(
             GL_CLAMP_TO_EDGE)) {
         return false;
     }
+    if (render_debug_enabled()) {
+        ENGINE_LOG(
+            "[render.debug] bakeBrushTipCoverageLayer coverage target fbo=%u tex=%u",
+            coverage_target.getID(),
+            coverage_target.getColorTexture() ? coverage_target.getColorTexture()->getID() : 0u);
+        render_debug_log_gl_errors("bakeBrushTipCoverageLayer after coverage fbo create");
+    }
     GlHelpers::bindFramebuffer(coverage_target, true);
     GlHelpers::clearFramebuffer(coverage_target, 0.0f, 0.0f, 0.0f, 0.0f);
     GlHelpers::bindFramebuffer(coverage_target, true);
+    if (render_debug_enabled()) {
+        render_debug_log_gl_errors("bakeBrushTipCoverageLayer after bind/clear");
+    }
 
     const BrushProgramSelection program =
         m_programs->currentBrushProgram(bake_settings, false);
     Shader* shader = program.shader;
     const BrushShaderUniformLocations* uniforms = program.uniforms;
     if (!shader || !uniforms) {
+        if (render_debug_enabled()) {
+            ENGINE_LOG(
+                "[render.debug] bakeBrushTipCoverageLayer missing shader/uniforms shader=%p uniforms=%p",
+                static_cast<void*>(shader),
+                static_cast<const void*>(uniforms));
+        }
         return false;
     }
 
+    if (render_debug_enabled()) {
+        GLint current_program = 0;
+        GLint uniform_binding = 0;
+        glGetIntegerv(GL_CURRENT_PROGRAM, &current_program);
+        glGetIntegeri_v(GL_UNIFORM_BUFFER_BINDING, 0, &uniform_binding);
+        GLint ubo_size = -1;
+        const GLuint ubo_id = m_brushSettingsUbo ? m_brushSettingsUbo->getID() : 0u;
+        if (ubo_id != 0u) {
+            GLint previous_ubo = 0;
+            glGetIntegerv(GL_UNIFORM_BUFFER_BINDING, &previous_ubo);
+            glBindBuffer(GL_UNIFORM_BUFFER, ubo_id);
+            glGetBufferParameteriv(GL_UNIFORM_BUFFER, GL_BUFFER_SIZE, &ubo_size);
+            glBindBuffer(GL_UNIFORM_BUFFER, static_cast<GLuint>(previous_ubo));
+        }
+        ENGINE_LOG(
+            "[render.debug] bakeBrushTipCoverageLayer program variant=%d program=%u is_program=%d current_program=%d ubo=%u is_buffer=%d ubo_size=%d ubo_binding0=%d expected_ubo_size=%zu",
+            static_cast<int>(program.variant),
+            shader->getID(),
+            glIsProgram(shader->getID()) ? 1 : 0,
+            current_program,
+            ubo_id,
+            glIsBuffer(ubo_id) ? 1 : 0,
+            ubo_size,
+            uniform_binding,
+            m_brushSettingsUbo ? m_brushSettingsUbo->getDesc().size : 0u);
+        render_debug_log_gl_errors("bakeBrushTipCoverageLayer before shader use");
+    }
+
     shader->use();
+    if (render_debug_enabled()) {
+        render_debug_log_gl_errors("bakeBrushTipCoverageLayer after shader use");
+    }
     const glm::mat4 projection = glm::ortho(
         0.0f,
         static_cast<float>(width),
@@ -443,6 +615,18 @@ bool BrushToolState::bakeBrushTipCoverageLayer(
     } else if (use_texture) {
         m_resources.brushTexture->bind(GlHelpers::kBrushTextureUnit);
     }
+    if (render_debug_enabled()) {
+        ENGINE_LOG(
+            "[render.debug] bakeBrushTipCoverageLayer texture bind use_texture=%d use_array=%d channels=%d alpha_coverage=%d layer_count=%d",
+            use_texture ? 1 : 0,
+            use_texture_array ? 1 : 0,
+            brush_tip_channels,
+            bake_uses_alpha_coverage ? 1 : 0,
+            use_texture_array && m_resources.brushTextureArray
+                ? m_resources.brushTextureArray->getLayerCount()
+                : 0);
+        render_debug_log_gl_errors("bakeBrushTipCoverageLayer after uniforms/texture bind");
+    }
 
     const ScopedBlendState blend_state(GlHelpers::BlendMode::Overwrite);
 
@@ -474,17 +658,38 @@ bool BrushToolState::bakeBrushTipCoverageLayer(
         0u);
 
     m_quadMesh->updateInstanceData(stamp.data(), stamp.size() * sizeof(std::uint32_t));
+    if (render_debug_enabled()) {
+        render_debug_log_gl_errors("bakeBrushTipCoverageLayer after updateInstanceData");
+    }
     m_quadMesh->drawInstanced(GL_TRIANGLE_STRIP, 4, 1);
+    if (render_debug_enabled()) {
+        render_debug_log_gl_errors("bakeBrushTipCoverageLayer after drawInstanced");
+    }
 
     Texture* coverage_texture = coverage_target.getColorTexture();
     *out_coverage =
         coverage_texture ? coverage_texture->read() : std::vector<std::uint8_t>{};
+    if (render_debug_enabled()) {
+        ENGINE_LOG(
+            "[render.debug] bakeBrushTipCoverageLayer read coverage bytes=%zu tex=%u",
+            out_coverage->size(),
+            coverage_texture ? coverage_texture->getID() : 0u);
+        render_debug_log_gl_errors("bakeBrushTipCoverageLayer after coverage read");
+    }
     GlHelpers::bindDefaultFramebuffer();
     return !out_coverage->empty();
 }
 
 bool BrushToolState::rebuildBrushTipOutlineCache() {
     clear_brush_tip_outline_cache(m_resources);
+    if (render_debug_enabled()) {
+        ENGINE_LOG(
+            "[render.debug] rebuildBrushTipOutlineCache begin analytic=%d tip_tex=%u tip_array=%u",
+            is_analytic_brush_tip_preview(m_settings, m_resources) ? 1 : 0,
+            m_resources.brushTexture ? m_resources.brushTexture->getID() : 0u,
+            m_resources.brushTextureArray ? m_resources.brushTextureArray->getID() : 0u);
+        render_debug_log_gl_errors("rebuildBrushTipOutlineCache begin");
+    }
     if (is_analytic_brush_tip_preview(m_settings, m_resources)) {
         return true;
     }
@@ -516,6 +721,14 @@ bool BrushToolState::rebuildBrushTipOutlineCache() {
         std::vector<std::uint8_t> coverage;
         std::vector<std::uint8_t> outline;
         for (int layer = 0; layer < layers; ++layer) {
+            if (render_debug_enabled()) {
+                ENGINE_LOG(
+                    "[render.debug] rebuildBrushTipOutlineCache bake layer=%d/%d size=%dx%d",
+                    layer,
+                    layers,
+                    width,
+                    height);
+            }
             if (!bakeBrushTipCoverageLayer(width, height, static_cast<float>(layer), &coverage)) {
                 return false;
             }

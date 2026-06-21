@@ -5,6 +5,7 @@
 #include <cstdint>
 #include "common/log.h"
 #include "gpu/gl_helpers.h"
+#include "rendering/render_debug.h"
 
 namespace AnimationAPP {
 
@@ -318,6 +319,20 @@ void Mesh::setInstanceData(const void* data, size_t size, const std::vector<Vert
 {
     if (!isValid()) return;
 
+    if (render_debug_enabled()) {
+        ENGINE_LOG(
+            "[render.debug] Mesh::setInstanceData begin name=%s vao=%u instance_vbo=%u "
+            "size=%zu layout=%zu usage=0x%x data=%p",
+            m_name.c_str(),
+            m_vao,
+            m_instanceVbo,
+            size,
+            layout.size(),
+            usage,
+            data);
+        render_debug_log_gl_errors("Mesh::setInstanceData begin");
+    }
+
     if (m_instanceVbo == 0) {
         glGenBuffers(1, &m_instanceVbo);
     }
@@ -325,6 +340,14 @@ void Mesh::setInstanceData(const void* data, size_t size, const std::vector<Vert
     glBindVertexArray(m_vao);
     glBindBuffer(GL_ARRAY_BUFFER, m_instanceVbo);
     glBufferData(GL_ARRAY_BUFFER, size, data, usage);
+    if (render_debug_enabled()) {
+        ENGINE_LOG(
+            "[render.debug] Mesh::setInstanceData after glBufferData name=%s instance_vbo=%u desc_size=%zu",
+            m_name.c_str(),
+            m_instanceVbo,
+            size);
+        render_debug_log_gl_errors("Mesh::setInstanceData after glBufferData");
+    }
     if (!m_name.empty()) {
         const std::string label = m_name + ".instances";
         GlHelpers::labelObject(GL_BUFFER, m_instanceVbo, label.c_str());
@@ -334,6 +357,9 @@ void Mesh::setInstanceData(const void* data, size_t size, const std::vector<Vert
 
     glBindVertexArray(0);
     glBindBuffer(GL_ARRAY_BUFFER, 0);
+    if (render_debug_enabled()) {
+        render_debug_log_gl_errors("Mesh::setInstanceData after layout/unbind");
+    }
 
     m_desc.instance.layout = layout;
     m_desc.instance.usage = usage;
@@ -358,7 +384,30 @@ void Mesh::updateInstanceData(const void* data, size_t size)
         std::max<std::size_t>(m_desc.instance.size, aligned_upload * kInstanceRingSegments);
 
     glBindBuffer(GL_ARRAY_BUFFER, m_instanceVbo);
+    if (render_debug_enabled()) {
+        ENGINE_LOG(
+            "[render.debug] Mesh::updateInstanceData begin name=%s vao=%u instance_vbo=%u "
+            "size=%zu aligned=%zu desc_size=%zu needed=%zu write_offset=%zu data=%p",
+            m_name.c_str(),
+            m_vao,
+            m_instanceVbo,
+            size,
+            aligned_upload,
+            m_desc.instance.size,
+            needed_capacity,
+            m_instanceRingWriteOffset,
+            data);
+        render_debug_log_gl_errors("Mesh::updateInstanceData after bind");
+    }
     ensureInstanceBufferCapacity(needed_capacity);
+    if (render_debug_enabled()) {
+        ENGINE_LOG(
+            "[render.debug] Mesh::updateInstanceData after ensure capacity name=%s desc_size=%zu write_offset=%zu",
+            m_name.c_str(),
+            m_desc.instance.size,
+            m_instanceRingWriteOffset);
+        render_debug_log_gl_errors("Mesh::updateInstanceData after ensure capacity");
+    }
     if (aligned_upload > 0 && m_instanceRingWriteOffset + aligned_upload > m_desc.instance.size) {
         m_instanceRingWriteOffset = 0;
     }
@@ -382,9 +431,24 @@ void Mesh::updateInstanceData(const void* data, size_t size)
             static_cast<GLintptr>(m_instanceRingWriteOffset),
             static_cast<GLsizeiptr>(size),
             map_flags);
+        if (render_debug_enabled()) {
+            ENGINE_LOG(
+                "[render.debug] Mesh::updateInstanceData glMapBufferRange name=%s mapped=%p "
+                "offset=%zu size=%zu flags=0x%x capacity=%zu",
+                m_name.c_str(),
+                mapped,
+                m_instanceRingWriteOffset,
+                size,
+                static_cast<unsigned>(map_flags),
+                m_desc.instance.size);
+            render_debug_log_gl_errors("Mesh::updateInstanceData after glMapBufferRange");
+        }
         if (mapped) {
             std::memcpy(mapped, data, size);
             glUnmapBuffer(GL_ARRAY_BUFFER);
+            if (render_debug_enabled()) {
+                render_debug_log_gl_errors("Mesh::updateInstanceData after glUnmapBuffer");
+            }
         } else {
             // Fallback when map fails on the driver.
             glBufferSubData(
@@ -392,6 +456,9 @@ void Mesh::updateInstanceData(const void* data, size_t size)
                 static_cast<GLintptr>(m_instanceRingWriteOffset),
                 static_cast<GLsizeiptr>(size),
                 data);
+            if (render_debug_enabled()) {
+                render_debug_log_gl_errors("Mesh::updateInstanceData after glBufferSubData fallback");
+            }
         }
     }
     glBindBuffer(GL_ARRAY_BUFFER, 0);
@@ -403,6 +470,9 @@ void Mesh::updateInstanceData(const void* data, size_t size)
         glBindVertexArray(0);
         glBindBuffer(GL_ARRAY_BUFFER, 0);
         m_instanceLastUploadOffset = m_instanceRingWriteOffset;
+        if (render_debug_enabled()) {
+            render_debug_log_gl_errors("Mesh::updateInstanceData after layout rebase");
+        }
     }
     m_instanceRingWriteOffset += aligned_upload;
 }
@@ -429,6 +499,14 @@ void Mesh::ensureInstanceBufferCapacity(size_t size)
 
     glBufferData(GL_ARRAY_BUFFER, newSize, nullptr, m_desc.instance.usage);
     m_desc.instance.size = newSize;
+    if (render_debug_enabled()) {
+        ENGINE_LOG(
+            "[render.debug] Mesh::ensureInstanceBufferCapacity name=%s new_size=%zu usage=0x%x",
+            m_name.c_str(),
+            newSize,
+            m_desc.instance.usage);
+        render_debug_log_gl_errors("Mesh::ensureInstanceBufferCapacity after glBufferData");
+    }
 }
 
 void Mesh::draw(GLenum primitiveType, GLsizei vertexCount)
@@ -448,6 +526,18 @@ void Mesh::drawInstanced(GLenum primitiveType, GLsizei vertexCount, GLsizei inst
 {
     if (!isValid()) return;
 
+    if (render_debug_enabled()) {
+        ENGINE_LOG(
+            "[render.debug] Mesh::drawInstanced name=%s vao=%u instance_vbo=%u primitive=0x%x vertices=%d instances=%d last_offset=%zu",
+            m_name.c_str(),
+            m_vao,
+            m_instanceVbo,
+            primitiveType,
+            vertexCount,
+            instanceCount,
+            m_instanceLastUploadOffset);
+        render_debug_log_gl_errors("Mesh::drawInstanced before draw");
+    }
     glBindVertexArray(m_vao);
     if (m_ebo != 0 && m_desc.index.count > 0) {
         glDrawElementsInstanced(
@@ -458,6 +548,9 @@ void Mesh::drawInstanced(GLenum primitiveType, GLsizei vertexCount, GLsizei inst
             instanceCount);
     } else {
         glDrawArraysInstanced(primitiveType, 0, vertexCount, instanceCount);
+    }
+    if (render_debug_enabled()) {
+        render_debug_log_gl_errors("Mesh::drawInstanced after draw");
     }
     glBindVertexArray(0);
 }

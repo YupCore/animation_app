@@ -170,7 +170,38 @@ bool Renderer::initEngine(const EngineInitParams* params)
     ENGINE_LOG("OpenGL Version: %s", glGetString(GL_VERSION));
     ENGINE_LOG("GLSL Version: %s", glGetString(GL_SHADING_LANGUAGE_VERSION));
     ENGINE_LOG("Renderer: %s", glGetString(GL_RENDERER));
+    if (render_debug_enabled()) {
+#ifdef USING_DESKTOP_GL
+        const int has_khr_debug = GLAD_GL_KHR_debug ? 1 : 0;
+        const int has_arb_debug = GLAD_GL_ARB_debug_output ? 1 : 0;
+#ifdef GL_ARB_buffer_storage
+        const int has_arb_buffer_storage = GLAD_GL_ARB_buffer_storage ? 1 : 0;
+        void* gl_buffer_storage_proc = reinterpret_cast<void*>(glBufferStorage);
+#else
+        const int has_arb_buffer_storage = 0;
+        void* gl_buffer_storage_proc = nullptr;
+#endif
+#else
+        const int has_khr_debug = 0;
+        const int has_arb_debug = 0;
+        const int has_arb_buffer_storage = 0;
+        void* gl_buffer_storage_proc = nullptr;
+#endif
+        ENGINE_LOG(
+            "[render.debug] Renderer::initEngine capabilities viewport=%dx%d "
+            "KHR_debug=%d ARB_debug=%d ARB_buffer_storage=%d glBufferStorage=%p",
+            m_viewportWidth,
+            m_viewportHeight,
+            has_khr_debug,
+            has_arb_debug,
+            has_arb_buffer_storage,
+            gl_buffer_storage_proc);
+        render_debug_log_gl_errors("Renderer::initEngine after GL strings");
+    }
     glDisable(GL_DITHER);
+    if (render_debug_enabled()) {
+        render_debug_log_gl_errors("Renderer::initEngine after glDisable(GL_DITHER)");
+    }
 
     if (!m_layerCompositePass.initialize()) {
         ENGINE_LOG_ERROR("Renderer::initEngine - failed to initialize layer composite pass");

@@ -22,6 +22,7 @@ public:
         BrushProgramSet* programs,
         UniformBuffer<BrushSettingsLayout>* brush_settings_ubo,
         Mesh* quad_mesh);
+    void clearBakeContext(BrushProgramSet* programs);
     int applySettings(const BrushSettings& settings);
     bool reloadResources();
     void releaseGpuResourcesForContextLoss();

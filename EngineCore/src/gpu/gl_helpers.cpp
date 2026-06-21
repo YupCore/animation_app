@@ -533,9 +533,46 @@ std::vector<unsigned char> GlHelpers::readTexture2D(
     if (!scratch.bound()) {
         return {};
     }
+    if (render_debug_enabled()) {
+        GLint pack_buffer = 0;
+        GLint pack_alignment = 0;
+        GLint pack_row_length = 0;
+        GLint read_fbo = 0;
+        GLint draw_fbo = 0;
+        glGetIntegerv(GL_PIXEL_PACK_BUFFER_BINDING, &pack_buffer);
+        glGetIntegerv(GL_PACK_ALIGNMENT, &pack_alignment);
+        glGetIntegerv(GL_PACK_ROW_LENGTH, &pack_row_length);
+        glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &read_fbo);
+        glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &draw_fbo);
+        ENGINE_LOG(
+            "[render.debug] GlHelpers::readTexture2D begin texture=%u target=0x%x size=%dx%d region=(%d,%d %dx%d) format=0x%x channels=%d pack_pbo=%d pack_alignment=%d pack_row_length=%d read_fbo=%d draw_fbo=%d",
+            texture.getID(),
+            texture.getTarget(),
+            texture.getWidth(),
+            texture.getHeight(),
+            x,
+            y,
+            width,
+            height,
+            texture.getDesc().format,
+            channels,
+            pack_buffer,
+            pack_alignment,
+            pack_row_length,
+            read_fbo,
+            draw_fbo);
+        render_debug_log_gl_errors("GlHelpers::readTexture2D after scratch bind/state query");
+    }
 
     std::vector<unsigned char> result;
-    if (glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE) {
+    const GLenum framebuffer_status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
+    if (render_debug_enabled()) {
+        ENGINE_LOG(
+            "[render.debug] GlHelpers::readTexture2D framebuffer_status=0x%x",
+            framebuffer_status);
+        render_debug_log_gl_errors("GlHelpers::readTexture2D after glCheckFramebufferStatus");
+    }
+    if (framebuffer_status == GL_FRAMEBUFFER_COMPLETE) {
         const std::size_t data_size =
             static_cast<std::size_t>(width) *
             static_cast<std::size_t>(height) *
@@ -548,6 +585,9 @@ std::vector<unsigned char> GlHelpers::readTexture2D(
             texture.getDesc().format,
             GL_UNSIGNED_BYTE,
             result.data());
+        if (render_debug_enabled()) {
+            render_debug_log_gl_errors("GlHelpers::readTexture2D after glReadPixels");
+        }
     } else {
         ENGINE_LOG("GlHelpers::readTexture2D - FBO incomplete");
     }

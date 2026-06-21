@@ -3,6 +3,7 @@
 #include "common/log.h"
 #include "gpu/framebuffer.h"
 #include "gpu/gl_helpers.h"
+#include "rendering/render_debug.h"
 //#include "rendering/render_debug.h"
 
 #include <cstring>
@@ -80,6 +81,17 @@ bool ReadbackPboRing::allocateSlot(
     const std::size_t byte_count =
         static_cast<std::size_t>(row_bytes) * static_cast<std::size_t>(height);
     glBindBuffer(GL_PIXEL_PACK_BUFFER, slot.pbo);
+    if (render_debug_enabled()) {
+        ENGINE_LOG(
+            "[render.debug] ReadbackPboRing::allocateSlot begin pbo=%u size=%dx%d row_bytes=%d byte_count=%zu persistent_supported=%d",
+            slot.pbo,
+            width,
+            height,
+            row_bytes,
+            byte_count,
+            supports_persistent_pbo_mapping() ? 1 : 0);
+        render_debug_log_gl_errors("ReadbackPboRing::allocateSlot after bind");
+    }
 
     if (supports_persistent_pbo_mapping()) {
         glBufferStorage(
@@ -87,11 +99,22 @@ bool ReadbackPboRing::allocateSlot(
             static_cast<GLsizeiptr>(byte_count),
             nullptr,
             kPersistentMapReadBits);
+        if (render_debug_enabled()) {
+            render_debug_log_gl_errors("ReadbackPboRing::allocateSlot after glBufferStorage");
+        }
         slot.persistent_map = glMapBufferRange(
             GL_PIXEL_PACK_BUFFER,
             0,
             static_cast<GLsizeiptr>(byte_count),
             kPersistentMapReadBits);
+        if (render_debug_enabled()) {
+            ENGINE_LOG(
+                "[render.debug] ReadbackPboRing::allocateSlot persistent map pbo=%u mapped=%p flags=0x%x",
+                slot.pbo,
+                slot.persistent_map,
+                static_cast<unsigned>(kPersistentMapReadBits));
+            render_debug_log_gl_errors("ReadbackPboRing::allocateSlot after persistent glMapBufferRange");
+        }
         if (slot.persistent_map) {
             slot.persistent = true;
             slot.byte_count = byte_count;
@@ -115,6 +138,9 @@ bool ReadbackPboRing::allocateSlot(
         static_cast<GLsizeiptr>(byte_count),
         nullptr,
         GL_STREAM_READ);
+    if (render_debug_enabled()) {
+        render_debug_log_gl_errors("ReadbackPboRing::allocateSlot after glBufferData");
+    }
     slot.byte_count = byte_count;
     glBindBuffer(GL_PIXEL_PACK_BUFFER, 0u);
     return true;
@@ -128,6 +154,9 @@ void ReadbackPboRing::destroySlot(Slot& slot) {
     if (slot.persistent_map && slot.pbo != 0u) {
         glBindBuffer(GL_PIXEL_PACK_BUFFER, slot.pbo);
         glUnmapBuffer(GL_PIXEL_PACK_BUFFER);
+        if (render_debug_enabled()) {
+            render_debug_log_gl_errors("ReadbackPboRing::destroySlot after glUnmapBuffer");
+        }
         glBindBuffer(GL_PIXEL_PACK_BUFFER, 0u);
         slot.persistent_map = nullptr;
     }
@@ -232,6 +261,19 @@ bool ReadbackPboRing::readFramebufferRgba8FlippedTopToBottom(
     glBindBuffer(GL_PIXEL_PACK_BUFFER, 0u);
     glBindFramebuffer(GL_READ_FRAMEBUFFER, src.getID());
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, flipped_dst.getID());
+    if (render_debug_enabled()) {
+        ENGINE_LOG(
+            "[render.debug] ReadbackPboRing::readFramebuffer begin src=%u flipped=%u size=%dx%d row_bytes=%d pbo_row_bytes=%d write_index=%u drop=%d",
+            src.getID(),
+            flipped_dst.getID(),
+            w,
+            h,
+            row_bytes,
+            pbo_row_bytes,
+            m_write_index,
+            allow_frame_drop ? 1 : 0);
+        render_debug_log_gl_errors("ReadbackPboRing::readFramebuffer before blit");
+    }
     glBlitFramebuffer(
         0, h,
         w, 0,
@@ -239,6 +281,9 @@ bool ReadbackPboRing::readFramebufferRgba8FlippedTopToBottom(
         w, h,
         GL_COLOR_BUFFER_BIT,
         GL_NEAREST);
+    if (render_debug_enabled()) {
+        render_debug_log_gl_errors("ReadbackPboRing::readFramebuffer after blit");
+    }
     // const auto blit_end = std::chrono::steady_clock::now();
     // if (render_debug_enabled() || playback_trace_enabled()) {
     //     const GLenum blit_err = glGetError();
@@ -292,16 +337,31 @@ bool ReadbackPboRing::readFramebufferRgba8FlippedTopToBottom(
     {
         const ScopedPackAlignment pack_alignment(1);
         glBindBuffer(GL_PIXEL_PACK_BUFFER, write_slot.pbo);
+        if (render_debug_enabled()) {
+            ENGINE_LOG(
+                "[render.debug] ReadbackPboRing::readFramebuffer before glReadPixels write_slot=%u pbo=%u persistent=%d mapped=%p",
+                just_written_index,
+                write_slot.pbo,
+                write_slot.persistent ? 1 : 0,
+                write_slot.persistent_map);
+            render_debug_log_gl_errors("ReadbackPboRing::readFramebuffer before glReadPixels");
+        }
         if (can_pack_direct_to_stride && pbo_row_bytes != w * 4) {
             glPixelStorei(GL_PACK_ROW_LENGTH, pbo_row_bytes / 4);
         }
         glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+        if (render_debug_enabled()) {
+            render_debug_log_gl_errors("ReadbackPboRing::readFramebuffer after glReadPixels");
+        }
         if (can_pack_direct_to_stride && pbo_row_bytes != w * 4) {
             glPixelStorei(GL_PACK_ROW_LENGTH, 0);
         }
         glBindBuffer(GL_PIXEL_PACK_BUFFER, 0u);
     }
     write_slot.fence = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+    if (render_debug_enabled()) {
+        render_debug_log_gl_errors("ReadbackPboRing::readFramebuffer after glFenceSync");
+    }
     if (!write_slot.fence) {
         ENGINE_LOG_ERROR("ReadbackPboRing - glFenceSync returned null");
         m_last_outcome = LastOutcome::WaitFailed;
@@ -429,6 +489,23 @@ bool ReadbackPboRing::readSlotInto(
             0,
             static_cast<GLsizeiptr>(copy_bytes),
             kMapReadBits);
+        if (render_debug_enabled()) {
+            ENGINE_LOG(
+                "[render.debug] ReadbackPboRing::readSlotInto glMapBufferRange pbo=%u mapped=%p copy_bytes=%zu wait=%d",
+                slot.pbo,
+                mapped,
+                copy_bytes,
+                wait ? 1 : 0);
+            render_debug_log_gl_errors("ReadbackPboRing::readSlotInto after glMapBufferRange");
+        }
+    } else if (render_debug_enabled()) {
+        ENGINE_LOG(
+            "[render.debug] ReadbackPboRing::readSlotInto persistent mapped pbo=%u mapped=%p copy_bytes=%zu wait=%d",
+            slot.pbo,
+            mapped,
+            copy_bytes,
+            wait ? 1 : 0);
+        render_debug_log_gl_errors("ReadbackPboRing::readSlotInto using persistent map");
     }
     if (!mapped) {
         glBindBuffer(GL_PIXEL_PACK_BUFFER, 0u);
@@ -453,6 +530,9 @@ bool ReadbackPboRing::readSlotInto(
     }
     if (!slot.persistent_map) {
         glUnmapBuffer(GL_PIXEL_PACK_BUFFER);
+        if (render_debug_enabled()) {
+            render_debug_log_gl_errors("ReadbackPboRing::readSlotInto after glUnmapBuffer");
+        }
     }
     glBindBuffer(GL_PIXEL_PACK_BUFFER, 0u);
     if (out_published_metadata) {

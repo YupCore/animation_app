@@ -301,6 +301,9 @@ namespace AnimationAPP {
 
     void PaintLayerRuntime::shutdown()
     {
+        if (m_brushToolState) {
+            m_brushToolState->clearBakeContext(&m_brushPrograms);
+        }
         m_brushSettingsUBO.reset();
         m_paintTargets.shutdown();
         m_brushPrograms.shutdown();
@@ -1786,6 +1789,9 @@ namespace AnimationAPP {
 
     void PaintLayerRuntime::releaseGpuResourcesForContextLoss()
     {
+        if (m_brushToolState) {
+            m_brushToolState->clearBakeContext(&m_brushPrograms);
+        }
         m_rasterPaintPass.shutdown();
         m_paintTargets.shutdown();
         m_brushPrograms.shutdown();

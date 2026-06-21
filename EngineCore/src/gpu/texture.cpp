@@ -152,19 +152,49 @@ bool Texture::create(
     m_name = debugName;
     m_desc = desc;
 
+    if (render_debug_enabled()) {
+        ENGINE_LOG(
+            "[render.debug] Texture::create begin name=%s target=0x%x size=%dx%dx%d "
+            "internal=0x%x format=0x%x type=0x%x data=%p restore=%s",
+            m_name.c_str(),
+            m_desc.target,
+            m_desc.width,
+            m_desc.height,
+            m_desc.layer_count,
+            m_desc.internal_format,
+            m_desc.format,
+            m_desc.type,
+            data,
+            restore_policy_name(m_desc.restore_policy));
+        render_debug_log_gl_errors("Texture::create before glGenTextures");
+    }
+
     glGenTextures(1, &m_textureID);
+    if (render_debug_enabled()) {
+        ENGINE_LOG(
+            "[render.debug] Texture::create after glGenTextures name=%s id=%u",
+            m_name.c_str(),
+            m_textureID);
+        render_debug_log_gl_errors("Texture::create after glGenTextures");
+    }
     if (m_textureID == 0) {
         ENGINE_LOG("Texture::create - Failed to generate texture");
         return false;
     }
 
     glBindTexture(m_desc.target, m_textureID);
+    if (render_debug_enabled()) {
+        render_debug_log_gl_errors("Texture::create after glBindTexture");
+    }
 
     // Set parameters
     glTexParameteri(m_desc.target, GL_TEXTURE_MIN_FILTER, m_desc.sampler.min_filter);
     glTexParameteri(m_desc.target, GL_TEXTURE_MAG_FILTER, m_desc.sampler.mag_filter);
     glTexParameteri(m_desc.target, GL_TEXTURE_WRAP_S, m_desc.sampler.wrap_s);
     glTexParameteri(m_desc.target, GL_TEXTURE_WRAP_T, m_desc.sampler.wrap_t);
+    if (render_debug_enabled()) {
+        render_debug_log_gl_errors("Texture::create after glTexParameteri");
+    }
 
     // Uploads use tightly packed CPU rows. RGB/R textures with odd widths are
     // otherwise misread by OpenGL's default 4-byte unpack alignment.
@@ -194,6 +224,9 @@ bool Texture::create(
                 m_desc.type,
                 data);
         }
+    }
+    if (render_debug_enabled()) {
+        render_debug_log_gl_errors("Texture::create after texture upload");
     }
     GlHelpers::labelObject(GL_TEXTURE, m_textureID, m_name.c_str());
 
@@ -242,9 +275,28 @@ void Texture::update(const void* data, int x, int y, int width, int height)
     if (height < 0) height = m_desc.height;
 
     glBindTexture(m_desc.target, m_textureID);
+    if (render_debug_enabled()) {
+        ENGINE_LOG(
+            "[render.debug] Texture::update name=%s id=%u region=(%d,%d %dx%d) "
+            "target=0x%x format=0x%x type=0x%x data=%p",
+            m_name.c_str(),
+            m_textureID,
+            x,
+            y,
+            width,
+            height,
+            m_desc.target,
+            m_desc.format,
+            m_desc.type,
+            data);
+        render_debug_log_gl_errors("Texture::update before upload");
+    }
     {
         const ScopedUnpackAlignment unpack_alignment(1);
         glTexSubImage2D(m_desc.target, 0, x, y, width, height, m_desc.format, m_desc.type, data);
+    }
+    if (render_debug_enabled()) {
+        render_debug_log_gl_errors("Texture::update after upload");
     }
     updateBackupRegion(data, x, y, width, height);
 

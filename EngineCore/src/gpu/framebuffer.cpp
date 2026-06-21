@@ -1,6 +1,7 @@
 #include "gpu/framebuffer.h"
 #include "rendering/renderer.h"
 #include "gpu/gl_helpers.h"
+#include "rendering/render_debug.h"
 
 #include <utility>
 #include <vector>
@@ -80,12 +81,33 @@ bool Framebuffer::create(const std::string& debugName, const FramebufferDesc& de
     destroy(); // Clean up existing resources
 
     m_desc = desc;
+    if (render_debug_enabled()) {
+        ENGINE_LOG(
+            "[render.debug] Framebuffer::create begin name=%s size=%dx%d depth=%d "
+            "attachments=%zu internal=0x%x format=0x%x type=0x%x",
+            m_name.c_str(),
+            desc.color.width,
+            desc.color.height,
+            m_desc.with_depth ? 1 : 0,
+            1 + desc.additional_color_attachments.size(),
+            desc.color.internal_format,
+            desc.color.format,
+            desc.color.type);
+        render_debug_log_gl_errors("Framebuffer::create before color texture");
+    }
 
     // 1. Create color texture with explicit Data Type
     // explicit dataType allows for GL_FLOAT or GL_HALF_FLOAT
     if (!m_colorTexture.create(debugName + "_fbotex", desc.color, nullptr)) {
         ENGINE_LOG("Framebuffer::create - Failed to create color texture");
         return false;
+    }
+    if (render_debug_enabled()) {
+        ENGINE_LOG(
+            "[render.debug] Framebuffer::create color texture ready name=%s tex=%u",
+            m_name.c_str(),
+            m_colorTexture.getID());
+        render_debug_log_gl_errors("Framebuffer::create after color texture");
     }
 
     // 2. Set texture parameters (Filtering & Wrapping)
@@ -120,6 +142,13 @@ bool Framebuffer::create(const std::string& debugName, const FramebufferDesc& de
 
     // Create framebuffer object
     glGenFramebuffers(1, &m_fboID);
+    if (render_debug_enabled()) {
+        ENGINE_LOG(
+            "[render.debug] Framebuffer::create after glGenFramebuffers name=%s fbo=%u",
+            m_name.c_str(),
+            m_fboID);
+        render_debug_log_gl_errors("Framebuffer::create after glGenFramebuffers");
+    }
     if (m_fboID == 0) {
         ENGINE_LOG("Framebuffer::create - Failed to generate framebuffer");
         destroy();
@@ -128,6 +157,9 @@ bool Framebuffer::create(const std::string& debugName, const FramebufferDesc& de
 
     glBindFramebuffer(GL_FRAMEBUFFER, m_fboID);
     GlHelpers::labelObject(GL_FRAMEBUFFER, m_fboID, m_name.c_str());
+    if (render_debug_enabled()) {
+        render_debug_log_gl_errors("Framebuffer::create after bind/label");
+    }
 
     // Attach color texture
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
@@ -147,6 +179,9 @@ bool Framebuffer::create(const std::string& debugName, const FramebufferDesc& de
             draw_buffers.push_back(static_cast<GLenum>(GL_COLOR_ATTACHMENT0 + i));
         }
         glDrawBuffers(static_cast<GLsizei>(draw_buffers.size()), draw_buffers.data());
+    }
+    if (render_debug_enabled()) {
+        render_debug_log_gl_errors("Framebuffer::create after color attachments");
     }
 
     // Create depth renderbuffer if requested
@@ -171,6 +206,9 @@ bool Framebuffer::create(const std::string& debugName, const FramebufferDesc& de
 
         glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT,
             GL_RENDERBUFFER, m_depthRBO);
+        if (render_debug_enabled()) {
+            render_debug_log_gl_errors("Framebuffer::create after depth attachment");
+        }
     }
 
     // Check framebuffer status
@@ -182,6 +220,9 @@ bool Framebuffer::create(const std::string& debugName, const FramebufferDesc& de
 
     // Restore default framebuffer
     GlHelpers::bindDefaultFramebuffer();
+    if (render_debug_enabled()) {
+        render_debug_log_gl_errors("Framebuffer::create after bind default");
+    }
 
     checkGLError("Framebuffer::create");
 
