@@ -852,6 +852,86 @@ extension TimelinePanelLayerActions on TimelinePanelController {
     );
   }
 
+  // Called by the solid layer settings dialog body. Keep provider facade
+  // stable.
+  Future<void> commitSolidLayerOpacity({
+    required int layerId,
+    required double opacity,
+  }) async {
+    if (layerId <= 0 || !opacity.isFinite) {
+      return;
+    }
+    final clamped = opacity.clamp(0.0, 1.0).toDouble();
+    final layer = _layerById(layerId);
+    if (layer == null || layer.kind != EngineLayerKind.solid) {
+      return;
+    }
+    final compositionId = _activeCompositionIdForLayer(layer);
+    if (compositionId == null) {
+      return;
+    }
+    final before = layer.opacity;
+    if (before == clamped) {
+      return;
+    }
+    await ref
+        .read(editorHistoryControllerProvider.notifier)
+        .perform(
+          ValueChangeHistoryCommand<double>(
+            label: 'Solid Opacity',
+            before: before,
+            after: clamped,
+            apply: (ref, value) => ref
+                .read(timelinePanelControllerProvider.notifier)
+                .applySolidLayerOpacity(
+                  compositionId: compositionId,
+                  layerId: layerId,
+                  opacity: value,
+                ),
+          ),
+        );
+  }
+
+  // Called by timeline panel controller via commitSolidLayerOpacity
+  // history apply. Keep provider facade stable.
+  Future<void> applySolidLayerOpacity({
+    required int compositionId,
+    required int layerId,
+    required double opacity,
+  }) async {
+    final clamped = opacity.clamp(0.0, 1.0).toDouble();
+    final layer = _layerById(layerId);
+    if (layer == null) {
+      return;
+    }
+    try {
+      await ref
+          .read(engineServiceProvider.notifier)
+          .setLayerProperties(
+            compositionId: compositionId,
+            layerId: layerId,
+            positionX: layer.positionX,
+            positionY: layer.positionY,
+            scaleX: layer.scaleX,
+            scaleY: layer.scaleY,
+            rotationDegrees: layer.rotationDegrees,
+            anchorX: layer.anchorX,
+            anchorY: layer.anchorY,
+            opacity: clamped,
+          );
+    } catch (error) {
+      state = state.copyWith(
+        loading: false,
+        errorMessage: () => 'Solid opacity command failed: $error',
+      );
+      return;
+    }
+    await _refreshLayersAndTimelineAfter(
+      'solid opacity command',
+      compositionId,
+    );
+  }
+
   // Called by precompose dialog. Keep provider facade stable.
   Future<bool> precomposeSelectedLayers({
     required String name,

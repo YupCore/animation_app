@@ -110,7 +110,11 @@ private:
     bool renderSolidLayer(
         const Layer& layer,
         const Composition& composition,
+        const RasterLayerRuntimeLookup& runtime_lookup,
         FrameTime frame,
+        FrameCache* cache,
+        std::uint32_t quality_tier,
+        std::size_t render_depth,
         CompositionCompositor::Session& composite_session);
     bool renderCompositionToTarget(
         const ProjectDocument& document,

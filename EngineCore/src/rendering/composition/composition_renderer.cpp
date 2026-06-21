@@ -349,7 +349,11 @@ bool CompositionRenderer::ensureOutputSize(int width, int height) {
 bool CompositionRenderer::renderSolidLayer(
     const Layer& layer,
     const Composition& composition,
+    const RasterLayerRuntimeLookup& runtime_lookup,
     FrameTime frame,
+    FrameCache* cache,
+    std::uint32_t quality_tier,
+    std::size_t render_depth,
     CompositionCompositor::Session& composite_session) {
     if (!is_solid_layer(layer)) {
         return false;
@@ -364,8 +368,9 @@ bool CompositionRenderer::renderSolidLayer(
     }
     // Solid layer UI color is straight sRGB. The compositor blends in
     // linear space, so decode sRGB -> linear here and premultiply alpha
-    // before clearing the FBO. The compositor then alpha-overs this FBO
-    // onto the accumulator with the layer's own blend mode / opacity.
+    // before clearing the FBO. The post-processor then applies the layer's
+    // effects/masks before the compositor blends the result onto the
+    // accumulator with the layer's own blend mode / opacity.
     const glm::vec4 linear_rgba = color_space::srgb_to_linear_rgba(glm::vec4(
         layer.solid_rgba[0], layer.solid_rgba[1],
         layer.solid_rgba[2], layer.solid_rgba[3]));
@@ -382,9 +387,8 @@ bool CompositionRenderer::renderSolidLayer(
     glClear(GL_COLOR_BUFFER_BIT);
     GlHelpers::bindDefaultFramebuffer();
 
-    // Build a layer render transform anchored at the composition center so
-    // the solid quad covers the full composition extent. Solid layers do
-    // not participate in masks/effects in v1 — only opacity + blend mode.
+    // Anchor the solid quad at the full composition extent so transforms
+    // (position/scale/rotation) still drive the visible region.
     const ResolvedSourceGeometry source_geometry = make_full_source_geometry(
         composition.width, composition.height, layer.content_revision);
     LayerRenderTransform render_transform;
@@ -401,20 +405,86 @@ bool CompositionRenderer::renderSolidLayer(
             layer.id);
         return false;
     }
-    const LayerRenderTransform for_source = render_transform_for_source_framebuffer(
-        render_transform, m_solid_output);
 
-    if (!m_compositor.compositeTexture(
-            for_source,
-            m_solid_output.getColorTexture()->getID(),
-            layer.blend_mode,
-            LayerCompositeTintMode::LinearColor,
-            glm::vec4(1.0f),
-            &composite_session)) {
+    // Resolve raster mask sources. Solid layers consume the same mask
+    // pipeline as raster/composition layers — only the source layer kind
+    // is constrained to raster by the resolver.
+    std::vector<LayerMaskSourceInput> mask_source_inputs;
+    if (!resolve_layer_mask_source_inputs(
+            composition,
+            layer,
+            runtime_lookup,
+            frame,
+            render_depth,
+            cache,
+            quality_tier,
+            m_raster_source_resolver,
+            m_layer_post_processor,
+            &mask_source_inputs)) {
         ENGINE_LOG_ERROR(
-            "CompositionRenderer::renderSolidLayer - composite failed for layer %u",
+            "CompositionRenderer::renderSolidLayer - failed to resolve mask sources for layer %u",
             layer.id);
         return false;
+    }
+
+    // Route the cleared solid FBO through the standard post-processor so
+    // effects (e.g. fill/tint) and masks run on the same pipeline as
+    // raster/composition layers.
+    std::vector<LayerStepResult> steps;
+    if (!m_layer_post_processor.buildLayerContent(
+            LayerPostProcessRequest{
+                &layer,
+                frame,
+                nullptr,
+                &m_solid_output,
+                nullptr,
+                cache,
+                nullptr,
+                mask_source_inputs.empty() ? nullptr : &mask_source_inputs,
+                nullptr,
+                composition.width,
+                composition.height,
+                composition.fps_num,
+                composition.fps_den,
+            },
+            render_transform,
+            &steps)) {
+        ENGINE_LOG_ERROR(
+            "CompositionRenderer::renderSolidLayer - post-process failed for layer %u",
+            layer.id);
+        return false;
+    }
+
+    for (const LayerStepResult& step : steps) {
+        if (step.kind != LayerStepKind::CompositeItem) {
+            continue;
+        }
+        if (!step.output_framebuffer || !step.output_framebuffer->isValid()) {
+            ENGINE_LOG_ERROR(
+                "CompositionRenderer::renderSolidLayer - invalid post-process output for layer %u",
+                layer.id);
+            return false;
+        }
+        const Texture* source_texture = step.output_framebuffer->getColorTexture();
+        const GLuint layer_texture = source_texture ? source_texture->getID() : 0u;
+        if (layer_texture == 0u) {
+            ENGINE_LOG_ERROR(
+                "CompositionRenderer::renderSolidLayer - missing texture for layer %u",
+                layer.id);
+            return false;
+        }
+        if (!m_compositor.compositeTexture(
+                step.render_transform,
+                layer_texture,
+                step.blend_mode,
+                step.tint_mode,
+                step.tint,
+                &composite_session)) {
+            ENGINE_LOG_ERROR(
+                "CompositionRenderer::renderSolidLayer - composite failed for layer %u",
+                layer.id);
+            return false;
+        }
     }
     composite_session.has_composited_content = true;
     return true;
@@ -844,7 +914,11 @@ bool CompositionRenderer::renderCompositionToTarget(
             if (!renderSolidLayer(
                     layer,
                     composition,
+                    runtime_lookup,
                     frame,
+                    layer_cache,
+                    layer_cache_quality_tier,
+                    render_depth,
                     composite_session)) {
                 ENGINE_LOG_ERROR(
                     "CompositionRenderer::renderComposition - solid layer %u failed",

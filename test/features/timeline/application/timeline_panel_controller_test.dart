@@ -2195,6 +2195,16 @@ void main() {
         activeLayerId: 12,
         layers: [layer],
       ),
+      timeline: const EngineCompositionTimelineSnapshot(
+        compositionId: 1,
+        activeLayerId: 12,
+        activeFrame: 0,
+        durationFrames: 600,
+        fpsNumerator: 60,
+        fpsDenominator: 1,
+        onionSkin: EngineOnionSkinSettingsSnapshot.defaults,
+        rasterLayers: [],
+      ),
     );
 
     await controller.setLayerFrameRange(
@@ -2230,6 +2240,16 @@ void main() {
           activeLayerId: 12,
           layers: [layer],
         ),
+        timeline: const EngineCompositionTimelineSnapshot(
+          compositionId: 1,
+          activeLayerId: 12,
+          activeFrame: 0,
+          durationFrames: 600,
+          fpsNumerator: 60,
+          fpsDenominator: 1,
+          onionSkin: EngineOnionSkinSettingsSnapshot.defaults,
+          rasterLayers: [],
+        ),
       );
 
       await controller.setLayerFrameRange(
@@ -2262,6 +2282,16 @@ void main() {
         activeLayerId: 12,
         layers: [layer],
       ),
+      timeline: const EngineCompositionTimelineSnapshot(
+        compositionId: 1,
+        activeLayerId: 12,
+        activeFrame: 0,
+        durationFrames: 600,
+        fpsNumerator: 60,
+        fpsDenominator: 1,
+        onionSkin: EngineOnionSkinSettingsSnapshot.defaults,
+        rasterLayers: [],
+      ),
     );
 
     await controller.setLayerFrameRange(
@@ -2292,6 +2322,16 @@ void main() {
         compositionId: 1,
         activeLayerId: 12,
         layers: [layer],
+      ),
+      timeline: const EngineCompositionTimelineSnapshot(
+        compositionId: 1,
+        activeLayerId: 12,
+        activeFrame: 0,
+        durationFrames: 600,
+        fpsNumerator: 60,
+        fpsDenominator: 1,
+        onionSkin: EngineOnionSkinSettingsSnapshot.defaults,
+        rasterLayers: [],
       ),
     );
 
@@ -5109,6 +5149,11 @@ class _TimelineEngineService extends EngineService {
           layerId: layerId,
           effects: const [],
         );
+  }
+
+  @override
+  Future<List<EngineEffectPackageInfo>> getEffectPackageList() async {
+    return const <EngineEffectPackageInfo>[];
   }
 
   @override

@@ -316,7 +316,6 @@ class AnimatedPropertyEditorRow extends StatelessWidget {
         child: Padding(
           padding: padding,
           child: Stack(
-            fit: StackFit.expand,
             children: [
               Row(
                 children: [
@@ -389,22 +388,29 @@ class AnimatedPropertyEditorRow extends StatelessWidget {
                                   ),
                                 ),
                               if (renderKeyframeButton)
-                                AnimatedPropertyIconAction(
+                                Visibility(
                                   key: keyframeButtonKey,
-                                  tooltip: propertyState.keyAtCurrentFrame
-                                      ? 'Remove key at current frame'
-                                      : 'Add key at current frame',
-                                  enabled:
-                                      propertyState.animated &&
-                                      keyframeActionEnabled &&
-                                      onToggleKeyframe != null,
-                                  tone: AnimatedPropertyIconActionTone.neutral,
-                                  onPressed: onToggleKeyframe,
-                                  child: keyframeIcon ??
-                                      _AnimatedPropertyDiamondIcon(
-                                        filled:
-                                            propertyState.keyAtCurrentFrame,
-                                      ),
+                                  visible: propertyState.animated,
+                                  maintainState: true,
+                                  maintainAnimation: true,
+                                  maintainSize: true,
+                                  child: AnimatedPropertyIconAction(
+                                    tooltip:
+                                        propertyState.keyAtCurrentFrame
+                                        ? 'Remove key at current frame'
+                                        : 'Add key at current frame',
+                                    enabled:
+                                        propertyState.animated &&
+                                        keyframeActionEnabled &&
+                                        onToggleKeyframe != null,
+                                    tone: AnimatedPropertyIconActionTone.neutral,
+                                    onPressed: onToggleKeyframe,
+                                    child: keyframeIcon ??
+                                        _AnimatedPropertyDiamondIcon(
+                                          filled:
+                                              propertyState.keyAtCurrentFrame,
+                                        ),
+                                  ),
                                 ),
                               if (onNextKey != null)
                                 AnimatedPropertyIconAction(

@@ -692,11 +692,12 @@ void main() {
     await tester.enterText(featherField, '8');
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pump();
-    await tester.tap(
-      find.byKey(
-        const ValueKey('timeline-layer-mask-keyframe-21-301-mask_0_1'),
-      ),
+    final keyframeButton = find.byKey(
+      const ValueKey('timeline-layer-mask-keyframe-21-301-mask_0_1'),
     );
+    await tester.ensureVisible(keyframeButton);
+    await tester.pump();
+    await tester.tap(keyframeButton);
     await tester.pumpAndSettle();
 
     expect(keyframeCalls, [

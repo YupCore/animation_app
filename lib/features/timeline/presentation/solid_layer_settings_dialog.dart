@@ -63,6 +63,7 @@ class _SolidLayerSettingsBodyState
   late final widgets.TextEditingController _nameController;
   EngineLayerSnapshot? _lastResolvedLayer;
   bool _nameCommitted = false;
+  double? _draftOpacity;
 
   @override
   void initState() {
@@ -98,6 +99,13 @@ class _SolidLayerSettingsBodyState
     );
   }
 
+  void _commitOpacity(EngineLayerSnapshot layer, double opacity) {
+    final clamped = opacity.clamp(0.0, 1.0).toDouble();
+    ref
+        .read(timelinePanelControllerProvider.notifier)
+        .commitSolidLayerOpacity(layerId: layer.id, opacity: clamped);
+  }
+
   @override
   widgets.Widget build(widgets.BuildContext context) {
     final layer = _resolveLayer();
@@ -116,6 +124,8 @@ class _SolidLayerSettingsBodyState
     }
 
     final pickerValue = ColorDerivative.fromColor(_colorFromLayer(layer));
+    final effectiveOpacity = _draftOpacity ?? layer.opacity;
+    final opacityPercent = (effectiveOpacity * 100.0).round();
     return widgets.Column(
       key: const widgets.ValueKey('timeline-solid-settings-dialog'),
       mainAxisSize: widgets.MainAxisSize.min,
@@ -183,6 +193,26 @@ class _SolidLayerSettingsBodyState
                     ref
                         .read(timelinePanelControllerProvider.notifier)
                         .commitSolidLayerColor(layerId: layer.id, rgba: rgba);
+                  },
+                ),
+              ),
+              _SolidSettingsFieldRow(
+                label: 'Opacity:',
+                child: _SolidOpacityControl(
+                  value: effectiveOpacity,
+                  percentLabel: '$opacityPercent%',
+                  onChangeStart: () {
+                    _draftOpacity = effectiveOpacity;
+                  },
+                  onChanged: (value) {
+                    setState(() {
+                      _draftOpacity = value.clamp(0.0, 1.0).toDouble();
+                    });
+                  },
+                  onChangeEnd: (value) {
+                    final committed = value.clamp(0.0, 1.0).toDouble();
+                    _draftOpacity = null;
+                    _commitOpacity(layer, committed);
                   },
                 ),
               ),
@@ -254,6 +284,140 @@ class _SolidSettingsFieldRow extends widgets.StatelessWidget {
           ),
         ),
         widgets.Expanded(child: child),
+      ],
+    );
+  }
+}
+
+class _SolidOpacityControl extends StatelessWidget {
+  const _SolidOpacityControl({
+    required this.value,
+    required this.percentLabel,
+    required this.onChangeStart,
+    required this.onChanged,
+    required this.onChangeEnd,
+  });
+
+  final double value;
+  final String percentLabel;
+  final VoidCallback onChangeStart;
+  final ValueChanged<double> onChanged;
+  final ValueChanged<double> onChangeEnd;
+
+  @override
+  widgets.Widget build(widgets.BuildContext context) {
+    final colors = ColorScheme.of(context);
+    const thumbSize = 10.0;
+    const trackHeight = 4.0;
+    return widgets.Row(
+      children: [
+        widgets.Expanded(
+          child: widgets.LayoutBuilder(
+            builder: (context, constraints) {
+              final width = constraints.maxWidth;
+              final usableWidth =
+                  (width - thumbSize).clamp(1.0, double.infinity);
+              final normalized = value.clamp(0.0, 1.0);
+              final thumbLeft = normalized * usableWidth;
+              void setFromX(double x) {
+                final next = ((x - thumbSize / 2) / usableWidth)
+                    .clamp(0.0, 1.0)
+                    .toDouble();
+                onChanged(next);
+              }
+
+              return widgets.SizedBox(
+                height: 22,
+                child: widgets.GestureDetector(
+                  key: const widgets.ValueKey('solid-settings-opacity-slider'),
+                  behavior: widgets.HitTestBehavior.opaque,
+                  onTapDown: (details) {
+                    onChangeStart();
+                    setFromX(details.localPosition.dx);
+                    onChangeEnd(
+                      ((details.localPosition.dx - thumbSize / 2) /
+                              usableWidth)
+                          .clamp(0.0, 1.0)
+                          .toDouble(),
+                    );
+                  },
+                  onHorizontalDragStart: (_) => onChangeStart(),
+                  onHorizontalDragUpdate: (details) =>
+                      setFromX(details.localPosition.dx),
+                  onHorizontalDragEnd: (_) => onChangeEnd(value),
+                  onHorizontalDragCancel: () => onChangeEnd(value),
+                  child: widgets.MouseRegion(
+                    cursor: SystemMouseCursors.click,
+                    child: widgets.Stack(
+                      alignment: widgets.Alignment.centerLeft,
+                      children: [
+                        widgets.Positioned(
+                          left: thumbSize / 2,
+                          right: thumbSize / 2,
+                          child: widgets.Container(
+                            height: trackHeight,
+                            decoration: widgets.BoxDecoration(
+                              color: colors.editorSliderTrack,
+                              borderRadius:
+                                  widgets.BorderRadius.circular(999),
+                            ),
+                          ),
+                        ),
+                        widgets.Positioned(
+                          left: thumbSize / 2,
+                          right: thumbSize / 2,
+                          child: widgets.FractionallySizedBox(
+                            widthFactor: normalized,
+                            child: widgets.Container(
+                              height: trackHeight,
+                              decoration: widgets.BoxDecoration(
+                                color: colors.primary,
+                                borderRadius:
+                                    widgets.BorderRadius.circular(999),
+                              ),
+                            ),
+                          ),
+                        ),
+                        widgets.Positioned(
+                          left: thumbLeft,
+                          child: widgets.SizedBox.square(
+                            key: const widgets.ValueKey(
+                              'solid-settings-opacity-thumb',
+                            ),
+                            dimension: thumbSize,
+                            child: widgets.DecoratedBox(
+                              decoration: widgets.BoxDecoration(
+                                color: colors.editorSliderThumb,
+                                borderRadius:
+                                    widgets.BorderRadius.circular(8),
+                                border: widgets.Border.all(
+                                  color: colors.editorControlBorder,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+        const widgets.SizedBox(width: 8),
+        widgets.SizedBox(
+          width: 44,
+          child: widgets.Text(
+            percentLabel,
+            textAlign: widgets.TextAlign.right,
+            style: widgets.TextStyle(
+              color: colors.mutedForeground,
+              fontSize: 11,
+              fontFeatures: const [widgets.FontFeature.tabularFigures()],
+            ),
+          ),
+        ),
       ],
     );
   }

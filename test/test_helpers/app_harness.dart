@@ -41,6 +41,8 @@ Override readyEngineServiceOverride({
   List<EngineSetLayerVisibleCall>? visibilityCalls,
   List<EngineSetLayerLabelSlotCall>? labelCalls,
   Map<int, EngineLayerMaskStackSnapshot> maskStacksByTargetLayerId = const {},
+  Map<int, EngineLayerEffectStackSnapshot> effectStacksByLayerId = const {},
+  Map<String, EngineEffectPackageInfo> effectPackagesById = const {},
   List<EngineAssignLayerMaskCall>? assignLayerMaskCalls,
   List<EngineRemoveLayerMaskCall>? removeLayerMaskCalls,
   List<EngineSetLayerMaskEnabledCall>? setLayerMaskEnabledCalls,
@@ -107,6 +109,8 @@ Override readyEngineServiceOverride({
       visibilityCalls: visibilityCalls,
       labelCalls: labelCalls,
       maskStacksByTargetLayerId: maskStacksByTargetLayerId,
+      effectStacksByLayerId: effectStacksByLayerId,
+      effectPackagesById: effectPackagesById,
       assignLayerMaskCalls: assignLayerMaskCalls,
       removeLayerMaskCalls: removeLayerMaskCalls,
       setLayerMaskEnabledCalls: setLayerMaskEnabledCalls,
@@ -872,6 +876,8 @@ Future<void> pumpAnimationApp(
   List<EngineSetLayerVisibleCall>? visibilityCalls,
   List<EngineSetLayerLabelSlotCall>? labelCalls,
   Map<int, EngineLayerMaskStackSnapshot> maskStacksByTargetLayerId = const {},
+  Map<int, EngineLayerEffectStackSnapshot> effectStacksByLayerId = const {},
+  Map<String, EngineEffectPackageInfo> effectPackagesById = const {},
   List<EngineAssignLayerMaskCall>? assignLayerMaskCalls,
   List<EngineRemoveLayerMaskCall>? removeLayerMaskCalls,
   List<EngineSetLayerMaskEnabledCall>? setLayerMaskEnabledCalls,
@@ -924,6 +930,8 @@ Future<void> pumpAnimationApp(
               visibilityCalls: visibilityCalls,
               labelCalls: labelCalls,
               maskStacksByTargetLayerId: maskStacksByTargetLayerId,
+              effectStacksByLayerId: effectStacksByLayerId,
+              effectPackagesById: effectPackagesById,
               assignLayerMaskCalls: assignLayerMaskCalls,
               removeLayerMaskCalls: removeLayerMaskCalls,
               setLayerMaskEnabledCalls: setLayerMaskEnabledCalls,
@@ -991,6 +999,8 @@ class _HarnessEngineService extends EngineService {
     required this.visibilityCalls,
     required this.labelCalls,
     required Map<int, EngineLayerMaskStackSnapshot> maskStacksByTargetLayerId,
+    required Map<int, EngineLayerEffectStackSnapshot> effectStacksByLayerId,
+    required Map<String, EngineEffectPackageInfo> effectPackagesById,
     required this.assignLayerMaskCalls,
     required this.removeLayerMaskCalls,
     required this.setLayerMaskEnabledCalls,
@@ -1055,6 +1065,12 @@ class _HarnessEngineService extends EngineService {
                  1,
        maskStacksByTargetLayerId = Map<int, EngineLayerMaskStackSnapshot>.of(
          maskStacksByTargetLayerId,
+       ),
+       effectStacksByLayerId = Map<int, EngineLayerEffectStackSnapshot>.of(
+         effectStacksByLayerId,
+       ),
+       effectPackagesById = Map<String, EngineEffectPackageInfo>.of(
+         effectPackagesById,
        ) {
     _syncMaskSummaryFlags();
     for (final layer in this.timelineLayers) {
@@ -1130,6 +1146,8 @@ class _HarnessEngineService extends EngineService {
   final EngineMediaExportCapabilities mediaExportCapabilities;
   List<EngineLayerSnapshot> timelineLayers;
   final Map<int, EngineLayerMaskStackSnapshot> maskStacksByTargetLayerId;
+  final Map<int, EngineLayerEffectStackSnapshot> effectStacksByLayerId;
+  final Map<String, EngineEffectPackageInfo> effectPackagesById;
   final Map<int, EngineRasterLayerTimelineSnapshot> rasterTimelineOverrides;
   final Map<int, List<EngineAnimatedPropertyGroupSnapshot>>
   animatedPropertyGroupOverrides;
@@ -2052,6 +2070,24 @@ class _HarnessEngineService extends EngineService {
           targetLayerId: layerId,
           slots: const [],
         );
+  }
+
+  @override
+  Future<EngineLayerEffectStackSnapshot> getLayerEffectStack({
+    required int compositionId,
+    required int layerId,
+  }) async {
+    return effectStacksByLayerId[layerId] ??
+        EngineLayerEffectStackSnapshot(
+          compositionId: compositionId,
+          layerId: layerId,
+          effects: const [],
+        );
+  }
+
+  @override
+  Future<List<EngineEffectPackageInfo>> getEffectPackageList() async {
+    return List.unmodifiable(effectPackagesById.values);
   }
 
   @override

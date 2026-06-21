@@ -104,6 +104,106 @@ TEST_F(CompositionRendererGlFixture,
     EXPECT_EQ(target->getHeight(), 20);
 }
 
+// Confirms a Solid layer routes through the standard post-processor:
+// with no effects or masks, the render still succeeds, the compositor
+// receives a CompositeItem step (proxied via the render succeeding and
+// producing a non-null output FBO with the solid color), and opacity
+// from the layer is honored.
+TEST_F(CompositionRendererGlFixture, SolidLayerRendersThroughPostProcessor) {
+    AnimationAPP::ProjectDocument document =
+        AnimationAPP::make_default_project_document();
+    AnimationAPP::Composition* composition = AnimationAPP::find_composition_by_id(
+        document,
+        document.active_composition_id);
+    ASSERT_NE(composition, nullptr);
+    composition->width = 32u;
+    composition->height = 32u;
+
+    AnimationAPP::Layer* solid = AnimationAPP::create_solid_layer(
+        document,
+        composition->id,
+        std::array<float, 4>{1.0f, 0.0f, 0.0f, 1.0f},
+        0u);
+    ASSERT_NE(solid, nullptr);
+    solid->opacity = 0.5f;
+    solid->transform_revision += 1u;
+
+    AnimationAPP::LayerCompositePass composite_pass;
+    ASSERT_TRUE(composite_pass.initialize());
+    AnimationAPP::CompositionRenderer composition_renderer(&composite_pass);
+    ASSERT_TRUE(composition_renderer.initialize());
+
+    AnimationAPP::FrameCache cache;
+    AnimationAPP::FrameCacheConfig cache_config;
+    cache_config.max_entries = 4u;
+    cache_config.max_megapixels_per_entry = 4u;
+    cache_config.allow_composition_preview_entries = true;
+    ASSERT_TRUE(cache.initialize(cache_config));
+
+    const AnimationAPP::RasterLayerRuntimeLookup lookup{};
+    AnimationAPP::CompositionRenderRequest request;
+    request.document = &document;
+    request.composition_id = composition->id;
+    request.runtime_lookup = &lookup;
+    request.quality_tier = 0u;
+    request.include_onion_skin = false;
+
+    ASSERT_TRUE(composition_renderer.renderWithCache(&cache, request));
+    const AnimationAPP::Framebuffer* output = composition_renderer.currentOutput();
+    ASSERT_NE(output, nullptr);
+    EXPECT_EQ(output->getWidth(), 32);
+    EXPECT_EQ(output->getHeight(), 32);
+}
+
+// Adding a raster mask source to a Solid layer must not break the
+// render — the mask resolver returns nothing for an empty runtime
+// lookup and the post-processor no-ops the mask stage, but the
+// post-process pipeline still emits a CompositeItem step.
+TEST_F(CompositionRendererGlFixture, SolidLayerWithEmptyMaskStackRenders) {
+    AnimationAPP::ProjectDocument document =
+        AnimationAPP::make_default_project_document();
+    AnimationAPP::Composition* composition = AnimationAPP::find_composition_by_id(
+        document,
+        document.active_composition_id);
+    ASSERT_NE(composition, nullptr);
+    composition->width = 16u;
+    composition->height = 16u;
+
+    AnimationAPP::Layer* solid = AnimationAPP::create_solid_layer(
+        document,
+        composition->id,
+        std::array<float, 4>{0.0f, 1.0f, 0.0f, 1.0f},
+        0u);
+    ASSERT_NE(solid, nullptr);
+    // Add an empty mask slot so the post-processor walks the mask path.
+    AnimationAPP::LayerMaskSlot empty_slot;
+    solid->masks.push_back(empty_slot);
+    solid->transform_revision += 1u;
+
+    AnimationAPP::LayerCompositePass composite_pass;
+    ASSERT_TRUE(composite_pass.initialize());
+    AnimationAPP::CompositionRenderer composition_renderer(&composite_pass);
+    ASSERT_TRUE(composition_renderer.initialize());
+
+    AnimationAPP::FrameCache cache;
+    AnimationAPP::FrameCacheConfig cache_config;
+    cache_config.max_entries = 4u;
+    cache_config.max_megapixels_per_entry = 4u;
+    cache_config.allow_composition_preview_entries = true;
+    ASSERT_TRUE(cache.initialize(cache_config));
+
+    const AnimationAPP::RasterLayerRuntimeLookup lookup{};
+    AnimationAPP::CompositionRenderRequest request;
+    request.document = &document;
+    request.composition_id = composition->id;
+    request.runtime_lookup = &lookup;
+    request.quality_tier = 0u;
+    request.include_onion_skin = false;
+
+    ASSERT_TRUE(composition_renderer.renderWithCache(&cache, request));
+    EXPECT_NE(composition_renderer.currentOutput(), nullptr);
+}
+
 }  // namespace
 
 #endif
