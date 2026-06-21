@@ -1,13 +1,21 @@
 {
   "schemaVersion": 1,
   "id": "app.effects.jiggle_border",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "name": "Jiggle Border",
   "description": "Makes layer outlines and edges jiggle/wobble with animated noise. Great for lineart and simple art styles that need lively motion.",
   "category": "distortion",
-  "tags": ["jiggle", "wobble", "edge", "outline", "lineart", "animate", "distort"],
+  "tags": [
+    "jiggle",
+    "wobble",
+    "edge",
+    "outline",
+    "lineart",
+    "animate",
+    "distort"
+  ],
   "thumbnail": "assets/thumb.webp",
-  "boundsExpansionPx": 16,
+  "boundsExpansionPx": 24,
   "timeDependent": true,
   "parameterGroups": [
     {
@@ -60,9 +68,18 @@
           "label": "Edge Mode",
           "default": "alpha",
           "choices": [
-            { "label": "Alpha Edge", "value": "alpha" },
-            { "label": "Luminance Edge", "value": "luminance" },
-            { "label": "Both", "value": "both" }
+            {
+              "label": "Alpha Edge",
+              "value": "alpha"
+            },
+            {
+              "label": "Luminance Edge",
+              "value": "luminance"
+            },
+            {
+              "label": "Both",
+              "value": "both"
+            }
           ],
           "animatable": false
         }

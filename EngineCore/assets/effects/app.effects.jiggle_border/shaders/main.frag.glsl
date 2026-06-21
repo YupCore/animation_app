@@ -6,15 +6,21 @@ void app_main() {
     vec2 uv = app_uv;
     vec2 texel = app_sourceTextureTexelSize;
 
-    vec2 g = (u_edgeMode == 0)
-        ? sobelAlpha(u_source, uv, texel)
-        : sobelLuminance(u_source, uv, texel);
-    if (u_edgeMode == 2) {
-        g = sobelAlpha(u_source, uv, texel)
-          + sobelLuminance(u_source, uv, texel);
+    vec2 ga = sobelAlpha(u_source, uv, texel);
+    vec2 gl = sobelLuminance(u_source, uv, texel);
+
+    vec2 g;
+    if (u_edgeMode == 0) {
+        g = ga;
+    } else if (u_edgeMode == 1) {
+        g = gl;
+    } else {
+        g = (length(ga) >= length(gl)) ? ga : gl;
     }
-    float edgeWeight = smoothstep(u_sensitivity * 0.5,
-                                  u_sensitivity * 2.0, length(g));
+
+    float safeSensitivity = max(u_sensitivity, 1e-4);
+    float edgeWeight = smoothstep(safeSensitivity * 0.5,
+                                  safeSensitivity * 2.0, length(g));
 
     vec2 nuv = uv * u_scale + app_timeSeconds * u_speed * vec2(0.07, 0.13);
     vec2 noise = fbm2(nuv) * 2.0 - 1.0;
