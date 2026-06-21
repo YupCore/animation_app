@@ -835,6 +835,22 @@ bool EngineInstance::createAdjustmentLayer(std::uint32_t composition_id,
       *m_renderer, composition_id, label_slot, out_layer_id);
 }
 
+bool EngineInstance::createSolidLayer(std::uint32_t composition_id,
+                                      std::array<float, 4> rgba,
+                                      std::uint32_t label_slot,
+                                      const std::string &name,
+                                      std::uint32_t *out_layer_id) {
+  return m_projectSession.createSolidLayer(*m_renderer, composition_id, rgba,
+                                           label_slot, name, out_layer_id);
+}
+
+bool EngineInstance::setLayerSolidColor(std::uint32_t composition_id,
+                                        std::uint32_t layer_id,
+                                        std::array<float, 4> rgba) {
+  return m_projectSession.setLayerSolidColor(*m_renderer, composition_id,
+                                              layer_id, rgba);
+}
+
 bool EngineInstance::importMediaFile(
     std::uint32_t composition_id, const std::string &path,
     std::vector<ImportedMediaSource> *out_sources) {

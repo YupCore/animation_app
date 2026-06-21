@@ -5,7 +5,8 @@ enum EngineLayerKind {
   media(1),
   composition(2),
   audio(3),
-  adjustment(4);
+  adjustment(4),
+  solid(5);
 
   const EngineLayerKind(this.value);
   final int value;
@@ -145,6 +146,10 @@ class EngineLayerSnapshot {
     this.audioPan = 0,
     this.audioMuted = false,
     this.audioSolo = false,
+    this.solidR = 0,
+    this.solidG = 0,
+    this.solidB = 0,
+    this.solidA = 0,
   });
 
   final int compositionId;
@@ -187,6 +192,10 @@ class EngineLayerSnapshot {
   final double audioPan;
   final bool audioMuted;
   final bool audioSolo;
+  final double solidR;
+  final double solidG;
+  final double solidB;
+  final double solidA;
 
   int get durationFrames => endFrameExclusive - startFrame;
 
@@ -235,6 +244,11 @@ class EngineLayerSnapshot {
     final audioPan = map['audioPan'] ?? 0.0;
     final audioMuted = map['audioMuted'] ?? false;
     final audioSolo = map['audioSolo'] ?? false;
+    final hasSolidColor = map['hasSolidColor'] ?? false;
+    final solidRRaw = map['solidR'] ?? 0;
+    final solidGRaw = map['solidG'] ?? 0;
+    final solidBRaw = map['solidB'] ?? 0;
+    final solidARaw = map['solidA'] ?? 0;
     if (compositionId is! int || compositionId <= 0) {
       throw const FormatException('layer compositionId must be > 0');
     }
@@ -361,6 +375,25 @@ class EngineLayerSnapshot {
     if (audioSolo is! bool) {
       throw const FormatException('layer audioSolo must be bool');
     }
+    if (hasSolidColor is! bool) {
+      throw const FormatException('layer hasSolidColor must be bool');
+    }
+    // Solid color is opt-in. When the snapshot's bridge payload omits the
+    // solid fields the defaults above cover them. We still validate the
+    // runtime type and finiteness when a non-numeric / non-finite value
+    // is supplied.
+    if (solidRRaw is! num || !solidRRaw.isFinite) {
+      throw const FormatException('layer solidR must be finite number');
+    }
+    if (solidGRaw is! num || !solidGRaw.isFinite) {
+      throw const FormatException('layer solidG must be finite number');
+    }
+    if (solidBRaw is! num || !solidBRaw.isFinite) {
+      throw const FormatException('layer solidB must be finite number');
+    }
+    if (solidARaw is! num || !solidARaw.isFinite) {
+      throw const FormatException('layer solidA must be finite number');
+    }
 
     EngineMediaSourceType? parsedMediaSourceType;
     if (kind == EngineLayerKind.media.value) {
@@ -413,6 +446,10 @@ class EngineLayerSnapshot {
       audioPan: audioPan.toDouble(),
       audioMuted: audioMuted,
       audioSolo: audioSolo,
+      solidR: hasSolidColor ? solidRRaw.toDouble() : 0.0,
+      solidG: hasSolidColor ? solidGRaw.toDouble() : 0.0,
+      solidB: hasSolidColor ? solidBRaw.toDouble() : 0.0,
+      solidA: hasSolidColor ? solidARaw.toDouble() : 0.0,
     );
   }
 

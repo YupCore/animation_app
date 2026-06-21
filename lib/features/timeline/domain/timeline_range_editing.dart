@@ -1,4 +1,5 @@
 import 'package:animation_app/features/timeline/domain/timeline_panel_state.dart';
+import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_timeline_snapshot.dart';
 
 class TimelineFrameRange {
@@ -51,11 +52,20 @@ TimelineFrameRange clampTimelineLayerFrameRange({
   required int startFrame,
   required int endFrameExclusive,
   required int durationFrames,
+  int? maxLayerDurationFrames,
   Iterable<EngineExposureSpanSnapshot> exposures = const [],
 }) {
   final duration = durationFrames <= 0 ? 1 : durationFrames;
   var boundedStart = startFrame.clamp(0, duration - 1).toInt();
   var boundedEnd = endFrameExclusive.clamp(boundedStart + 1, duration).toInt();
+  final sourceDuration = maxLayerDurationFrames ?? 0;
+  if (sourceDuration > 0) {
+    final maxEnd = (boundedStart + sourceDuration).clamp(
+      boundedStart + 1,
+      duration,
+    );
+    boundedEnd = boundedEnd.clamp(boundedStart + 1, maxEnd).toInt();
+  }
 
   final contentBounds = timelineExposureContentBounds(exposures);
   if (contentBounds != null) {
@@ -69,6 +79,23 @@ TimelineFrameRange clampTimelineLayerFrameRange({
     startFrame: boundedStart,
     endFrameExclusive: boundedEnd,
   );
+}
+
+int? timelineLayerMaxDurationFrames(EngineLayerSnapshot layer) {
+  if (layer.kind == EngineLayerKind.media) {
+    if (layer.mediaSourceType == EngineMediaSourceType.staticImage) {
+      return null;
+    }
+    return layer.mediaDurationFrames > 0 ? layer.mediaDurationFrames : null;
+  }
+  if (layer.kind == EngineLayerKind.audio) {
+    if (layer.mediaDurationFrames > 0) {
+      return layer.mediaDurationFrames;
+    }
+    final currentDuration = layer.durationFrames;
+    return currentDuration > 0 ? currentDuration : null;
+  }
+  return null;
 }
 
 TimelineFrameRange clampTimelineExposureFrameRange({

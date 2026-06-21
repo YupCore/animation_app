@@ -2,6 +2,8 @@
 
 #include "common/log.h"
 #include "common/time.h"
+#include "gpu/gl_helpers.h"
+#include "gpu/gl_includes.h"
 #include "project/effect_instance_utils.h"
 #include "project/layer.h"
 #include "rendering/color_space.h"
@@ -9,6 +11,9 @@
 #include "rendering/composition/layer_mask_source_resolver.h"
 #include "rendering/frame_node_metadata.h"
 #include "rendering/render_debug.h"
+#include "rendering/render_target_desc.h"
+#include "rendering/render_target_utils.h"
+#include "rendering/visual_transform.h"
 
 #include <algorithm>
 #include <cstddef>
@@ -330,6 +335,7 @@ void CompositionRenderer::shutdown() {
     m_raster_source_resolver.shutdown();
     m_composition_source_resolver.shutdown();
     m_media_source_resolver.shutdown();
+    m_solid_output.destroy();
 }
 
 void CompositionRenderer::discardMediaSource(const MediaLayerContent& content) {
@@ -338,6 +344,80 @@ void CompositionRenderer::discardMediaSource(const MediaLayerContent& content) {
 
 bool CompositionRenderer::ensureOutputSize(int width, int height) {
     return m_compositor.ensureOutputSize(width, height);
+}
+
+bool CompositionRenderer::renderSolidLayer(
+    const Layer& layer,
+    const Composition& composition,
+    FrameTime frame,
+    CompositionCompositor::Session& composite_session) {
+    if (!is_solid_layer(layer)) {
+        return false;
+    }
+    if (!ensure_framebuffer_target(
+            m_solid_output,
+            "SolidLayerOutput",
+            make_linear_canvas_desc(composition.width, composition.height))) {
+        ENGINE_LOG_ERROR(
+            "CompositionRenderer::renderSolidLayer - failed to ensure solid FBO");
+        return false;
+    }
+    // Solid layer UI color is straight sRGB. The compositor blends in
+    // linear space, so decode sRGB -> linear here and premultiply alpha
+    // before clearing the FBO. The compositor then alpha-overs this FBO
+    // onto the accumulator with the layer's own blend mode / opacity.
+    const glm::vec4 linear_rgba = color_space::srgb_to_linear_rgba(glm::vec4(
+        layer.solid_rgba[0], layer.solid_rgba[1],
+        layer.solid_rgba[2], layer.solid_rgba[3]));
+    const float alpha = linear_rgba.a;
+    const glm::vec4 premultiplied(
+        linear_rgba.r * alpha,
+        linear_rgba.g * alpha,
+        linear_rgba.b * alpha,
+        alpha);
+    GlHelpers::bindFramebuffer(m_solid_output);
+    glViewport(0, 0, m_solid_output.getWidth(), m_solid_output.getHeight());
+    glClearColor(
+        premultiplied.r, premultiplied.g, premultiplied.b, premultiplied.a);
+    glClear(GL_COLOR_BUFFER_BIT);
+    GlHelpers::bindDefaultFramebuffer();
+
+    // Build a layer render transform anchored at the composition center so
+    // the solid quad covers the full composition extent. Solid layers do
+    // not participate in masks/effects in v1 — only opacity + blend mode.
+    const ResolvedSourceGeometry source_geometry = make_full_source_geometry(
+        composition.width, composition.height, layer.content_revision);
+    LayerRenderTransform render_transform;
+    if (!build_layer_render_transform(
+            composition,
+            layer,
+            frame,
+            TransformTargetKind::Layer,
+            0u,
+            source_geometry,
+            &render_transform)) {
+        ENGINE_LOG_ERROR(
+            "CompositionRenderer::renderSolidLayer - failed to build transform for layer %u",
+            layer.id);
+        return false;
+    }
+    const LayerRenderTransform for_source = render_transform_for_source_framebuffer(
+        render_transform, m_solid_output);
+
+    if (!m_compositor.compositeTexture(
+            for_source,
+            m_solid_output.getColorTexture()->getID(),
+            layer.blend_mode,
+            LayerCompositeTintMode::LinearColor,
+            glm::vec4(1.0f),
+            &composite_session)) {
+        ENGINE_LOG_ERROR(
+            "CompositionRenderer::renderSolidLayer - composite failed for layer %u",
+            layer.id);
+        return false;
+    }
+    composite_session.has_composited_content = true;
+    return true;
 }
 
 bool CompositionRenderer::renderComposition(
@@ -760,6 +840,17 @@ bool CompositionRenderer::renderCompositionToTarget(
                 return false;
             }
             composite_session.has_composited_content = true;
+        } else if (layer.kind == LayerKind::Solid) {
+            if (!renderSolidLayer(
+                    layer,
+                    composition,
+                    frame,
+                    composite_session)) {
+                ENGINE_LOG_ERROR(
+                    "CompositionRenderer::renderComposition - solid layer %u failed",
+                    layer.id);
+                return false;
+            }
         } else if (layer.kind == LayerKind::Composition) {
             if (!m_composition_layer_renderer.renderLayer(
                     CompositionLayerRenderer::Request{

@@ -346,6 +346,7 @@ void main() {
                   'packagePath': r'D:\assets\effects\user\broken',
                   'effectId': 'app.effects.broken',
                   'category': 'validation',
+                  'fieldPath': 'programs',
                   'message': 'unsupported shader API',
                 },
               ]),
@@ -3581,6 +3582,94 @@ void main() {
     ));
   });
 
+  test('createSolidLayer sends rgba payload and returns layerId', () async {
+    int? createCallLabelSlot;
+    List<double>? createCallRgba;
+    setLifecycleHandler((call) async {
+      switch (call.method) {
+        case 'init':
+          return 3;
+        case 'createProject':
+          return <String, Object>{
+            'statusCode': 0,
+            'projectSnapshot': _projectSnapshotMap(),
+          };
+        case 'createSolidLayer':
+          final args = Map<dynamic, dynamic>.from(call.arguments! as Map);
+          createCallLabelSlot = args['labelSlot'] as int?;
+          createCallRgba =
+              (args['rgba'] as List).map((e) => (e as num).toDouble()).toList();
+          return <String, Object>{'statusCode': 0, 'layerId': 11};
+        default:
+          return null;
+      }
+    });
+
+    final container = ProviderContainer.test();
+    addTearDown(container.dispose);
+    final service = container.read(engineServiceProvider.notifier);
+
+    await service.init(640, 480);
+    await service.createProject(const EngineCompositionSettings.defaults());
+    final layerId = await service.createSolidLayer(
+      compositionId: 1,
+      rgba: const [0.5, 0.25, 0.125, 1.0],
+      name: 'My Solid',
+      labelSlot: 4,
+    );
+    expect(layerId, 11);
+    expect(createCallLabelSlot, 4);
+    expect(createCallRgba, [0.5, 0.25, 0.125, 1.0]);
+  });
+
+  test('setLayerSolidColor encodes binary payload v1', () async {
+    Uint8List? colorPayload;
+    setLifecycleHandler((call) async {
+      switch (call.method) {
+        case 'init':
+          return 3;
+        case 'createProject':
+          return <String, Object>{
+            'statusCode': 0,
+            'projectSnapshot': _projectSnapshotMap(),
+          };
+        case 'engineCommand':
+          final args = Map<dynamic, dynamic>.from(call.arguments! as Map);
+          if (args['type'] == EngineCommandType.setLayerSolidColor.value) {
+            colorPayload = args['payload'] as Uint8List;
+          }
+          return <String, Object>{
+            'statusCode': 0,
+            'payload': Uint8List(0),
+            'payloadSize': 0,
+          };
+        default:
+          return null;
+      }
+    });
+
+    final container = ProviderContainer.test();
+    addTearDown(container.dispose);
+    final service = container.read(engineServiceProvider.notifier);
+
+    await service.init(640, 480);
+    await service.createProject(const EngineCompositionSettings.defaults());
+    await service.setLayerSolidColor(
+      compositionId: 1,
+      layerId: 9,
+      rgba: const [0.1, 0.2, 0.3, 0.4],
+    );
+    expect(colorPayload, isNotNull);
+    final reader = BinaryReader(colorPayload!);
+    expect(reader.readU32(), 1); // version
+    expect(reader.readU32(), 1); // compositionId
+    expect(reader.readU32(), 9); // layerId
+    expect(reader.readF32(), closeTo(0.1, 0.0001));
+    expect(reader.readF32(), closeTo(0.2, 0.0001));
+    expect(reader.readF32(), closeTo(0.3, 0.0001));
+    expect(reader.readF32(), closeTo(0.4, 0.0001));
+  });
+
   test('createComposition rejects invalid native response', () async {
     setLifecycleHandler((call) async {
       switch (call.method) {
@@ -3645,8 +3734,8 @@ EngineCommandType _engineCommandTypeFromValue(int value) {
   return EngineCommandType.values.singleWhere((type) => type.value == value);
 }
 
-void _expectPayloadVersion(BinaryReader reader) {
-  expect(reader.readU32(), 1);
+void _expectPayloadVersion(BinaryReader reader, [int expected = 1]) {
+  expect(reader.readU32(), expected);
 }
 
 (int compositionId, int layerId, int frameIndex) _readFrameCommand(
@@ -3904,24 +3993,33 @@ int _readCompositionIdCommand(Uint8List payload) {
 )
 _readSetPropertyKeyframeCommand(Uint8List payload) {
   final reader = BinaryReader(payload);
-  _expectPayloadVersion(reader);
+  _expectPayloadVersion(reader, 2);
   final result = (
     reader.readU32(),
     reader.readU32(),
     reader.readU32(),
     reader.readU32(),
     reader.readU32(),
-    reader.readI64(),
-    reader.readF32(),
   );
+  reader.readU64();
+  reader.readStringUtf8();
+  final tail = (reader.readI64(), reader.readF32());
   expect(reader.isAtEnd, isTrue);
-  return result;
+  return (
+    result.$1,
+    result.$2,
+    result.$3,
+    result.$4,
+    result.$5,
+    tail.$1,
+    tail.$2,
+  );
 }
 
 (int compositionId, int layerId, int domain, int slotIndex, int componentIndex)
 _readTogglePropertyAnimationCommand(Uint8List payload) {
   final reader = BinaryReader(payload);
-  _expectPayloadVersion(reader);
+  _expectPayloadVersion(reader, 2);
   final result = (
     reader.readU32(),
     reader.readU32(),
@@ -3929,6 +4027,8 @@ _readTogglePropertyAnimationCommand(Uint8List payload) {
     reader.readU32(),
     reader.readU32(),
   );
+  reader.readU64();
+  reader.readStringUtf8();
   expect(reader.isAtEnd, isTrue);
   return result;
 }

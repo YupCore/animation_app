@@ -62,6 +62,36 @@ extension TimelinePanelLayerActions on TimelinePanelController {
     );
   }
 
+  Future<void> createSolidLayerAndOpenSettings() async {
+    final engineState = ref.read(engineServiceProvider);
+    if (!engineState.initialized || !engineState.projectReady) {
+      return;
+    }
+    final compositionId = ref
+        .read(viewportPanelControllerProvider)
+        .activeCompositionId;
+    if (compositionId <= 0) {
+      return;
+    }
+    await _createLayerWithUndo(
+      compositionId: compositionId,
+      errorPrefix: 'Create solid layer',
+      refreshAction: 'create solid layer',
+      historyLabel: 'Create Solid Layer',
+      onLayerCreated: (layerId) {
+        openSolidLayerSettings(layerId);
+      },
+      createLayer: (engine, compositionId) => engine.createSolidLayer(
+        compositionId: compositionId,
+        rgba: const [1.0, 1.0, 1.0, 1.0],
+        labelSlot: defaultLabelSlotForLayerKind(
+          ref.read(editorPreferencesValueProvider),
+          'solid',
+        ),
+      ),
+    );
+  }
+
   // Called by media panel controller. Keep provider facade stable.
   bool canCreateCompositionLayerFromMedia(int sourceCompositionId) {
     final engineState = ref.read(engineServiceProvider);
@@ -122,6 +152,7 @@ extension TimelinePanelLayerActions on TimelinePanelController {
     required Future<int> Function(EngineService engine, int compositionId)
     createLayer,
     bool requestInlineRename = false,
+    void Function(int layerId)? onLayerCreated,
   }) async {
     state = state.copyWith(loading: true);
     late final int layerId;
@@ -157,6 +188,9 @@ extension TimelinePanelLayerActions on TimelinePanelController {
             ? state.inlineRenameRequestId + 1
             : null,
       );
+      if (!requestInlineRename && onLayerCreated != null) {
+        onLayerCreated(layerId);
+      }
     }
     Uint8List? redoSnapshot;
     ref
@@ -711,6 +745,111 @@ extension TimelinePanelLayerActions on TimelinePanelController {
       return;
     }
     state = state.copyWith(precomposeDialogOpen: false);
+  }
+
+  // Called by the solid layer settings dialog host. Keep provider facade stable.
+  void openSolidLayerSettings(int layerId) {
+    if (layerId <= 0) {
+      return;
+    }
+    state = state.copyWith(
+      solidLayerSettingsOpen: true,
+      solidLayerSettingsRequestId: state.solidLayerSettingsRequestId + 1,
+      solidLayerSettingsLayerId: layerId,
+      errorMessage: () => null,
+    );
+  }
+
+  // Called by the solid layer settings dialog host. Keep provider facade stable.
+  void openSolidLayerSettingsForExisting(int layerId) {
+    if (layerId <= 0) {
+      return;
+    }
+    final layer = _layerById(layerId);
+    if (layer == null || layer.kind != EngineLayerKind.solid) {
+      return;
+    }
+    openSolidLayerSettings(layerId);
+  }
+
+  // Called by the solid layer settings dialog host. Keep provider facade stable.
+  void closeSolidLayerSettings() {
+    if (!state.solidLayerSettingsOpen) {
+      return;
+    }
+    state = state.copyWith(
+      solidLayerSettingsOpen: false,
+      solidLayerSettingsLayerId: 0,
+    );
+  }
+
+  // Called by the solid layer settings dialog body. Keep provider facade stable.
+  Future<void> commitSolidLayerColor({
+    required int layerId,
+    required List<double> rgba,
+  }) async {
+    if (layerId <= 0 || rgba.length != 4) {
+      return;
+    }
+    final layer = _layerById(layerId);
+    if (layer == null || layer.kind != EngineLayerKind.solid) {
+      return;
+    }
+    final compositionId = _activeCompositionIdForLayer(layer);
+    if (compositionId == null) {
+      return;
+    }
+    final before = <double>[layer.solidR, layer.solidG, layer.solidB, layer.solidA];
+    if (before[0] == rgba[0] &&
+        before[1] == rgba[1] &&
+        before[2] == rgba[2] &&
+        before[3] == rgba[3]) {
+      return;
+    }
+    await ref
+        .read(editorHistoryControllerProvider.notifier)
+        .perform(
+          ValueChangeHistoryCommand<List<double>>(
+            label: 'Solid Color',
+            before: before,
+            after: rgba,
+            apply: (ref, value) => ref
+                .read(timelinePanelControllerProvider.notifier)
+                .applySolidLayerColor(
+                  compositionId: compositionId,
+                  layerId: layerId,
+                  rgba: value,
+                ),
+          ),
+        );
+  }
+
+  // Called by timeline panel controller via commitSolidLayerColor history apply.
+  // Keep provider facade stable.
+  Future<void> applySolidLayerColor({
+    required int compositionId,
+    required int layerId,
+    required List<double> rgba,
+  }) async {
+    try {
+      await ref
+          .read(engineServiceProvider.notifier)
+          .setLayerSolidColor(
+            compositionId: compositionId,
+            layerId: layerId,
+            rgba: rgba,
+          );
+    } catch (error) {
+      state = state.copyWith(
+        loading: false,
+        errorMessage: () => 'Solid color command failed: $error',
+      );
+      return;
+    }
+    await _refreshLayersAndTimelineAfter(
+      'solid color command',
+      compositionId,
+    );
   }
 
   // Called by precompose dialog. Keep provider facade stable.

@@ -1625,6 +1625,64 @@ EngineStatus engine_create_adjustment_layer(void *handle,
   return ENGINE_STATUS_OK;
 }
 
+EngineStatus
+engine_create_solid_layer(void *handle,
+                          const EngineSolidLayerCreateParams *params,
+                          uint32_t *out_layer_id) {
+  if (!handle) {
+    SetLastError("engine_create_solid_layer: null engine handle");
+    return ENGINE_STATUS_INVALID_HANDLE;
+  }
+  if (!out_layer_id) {
+    SetLastError("engine_create_solid_layer: null output layer id");
+    return ENGINE_STATUS_INVALID_ARGUMENT;
+  }
+  *out_layer_id = 0u;
+  if (!params) {
+    SetLastError("engine_create_solid_layer: null params");
+    return ENGINE_STATUS_INVALID_ARGUMENT;
+  }
+  if (params->struct_size < sizeof(EngineSolidLayerCreateParams) ||
+      params->version != ENGINE_SOLID_LAYER_CREATE_PARAMS_VERSION_1) {
+    SetLastError(
+        "engine_create_solid_layer: unsupported params size/version");
+    return ENGINE_STATUS_UNSUPPORTED;
+  }
+  for (int i = 0; i < 4; ++i) {
+    const float c = params->solid_rgba[i];
+    if (!std::isfinite(c) || c < 0.0f || c > 1.0f) {
+      SetLastError(
+          "engine_create_solid_layer: solid_rgba components must be finite "
+          "and in [0, 1]");
+      return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+  }
+  if (params->label_slot > 16u) {
+    SetLastError("engine_create_solid_layer: label_slot out of range");
+    return ENGINE_STATUS_INVALID_ARGUMENT;
+  }
+
+  auto *engine = EngineFromHandle(handle);
+  {
+    const EngineStatus export_status =
+        RejectIfMediaExportActive(engine, "engine_create_solid_layer");
+    if (export_status != ENGINE_STATUS_OK) {
+      return export_status;
+    }
+  }
+  std::array<float, 4> rgba = {params->solid_rgba[0], params->solid_rgba[1],
+                               params->solid_rgba[2], params->solid_rgba[3]};
+  std::string name = params->name ? std::string(params->name) : std::string();
+  if (!engine->createSolidLayer(params->composition_id, rgba,
+                                params->label_slot, name, out_layer_id)) {
+    SetLastError("engine_create_solid_layer: renderer failed to create solid "
+                 "layer");
+    return ENGINE_STATUS_ENGINE_FAILURE;
+  }
+  ClearLastError();
+  return ENGINE_STATUS_OK;
+}
+
 EngineStatus engine_import_media_file(void *handle,
                                       const EngineMediaImportFileParams *params,
                                       EngineImportedMediaBatch *out_batch) {

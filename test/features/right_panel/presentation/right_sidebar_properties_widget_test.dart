@@ -4,7 +4,6 @@ import 'package:animation_app/features/timeline/application/timeline_panel_contr
 import 'package:animation_app/features/toolbar/domain/toolbar_models.dart';
 import 'package:animation_app/features/toolbar/presentation/toolbar.dart';
 import 'package:animation_app/shared/engine/engine_layer_snapshot.dart';
-import 'package:animation_app/shared/engine/engine_media_models.dart';
 import 'package:animation_app/shared/engine/engine_project_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_timeline_snapshot.dart';
 import 'package:animation_app/shared/ui/app_icon_button.dart';

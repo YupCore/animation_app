@@ -107,6 +107,11 @@ public:
 
 private:
     bool renderDirect(const CompositionRenderRequest& request);
+    bool renderSolidLayer(
+        const Layer& layer,
+        const Composition& composition,
+        FrameTime frame,
+        CompositionCompositor::Session& composite_session);
     bool renderCompositionToTarget(
         const ProjectDocument& document,
         const Composition& composition,
@@ -138,6 +143,13 @@ private:
     RasterLayerRenderer m_raster_layer_renderer;
     CompositionLayerRenderer m_composition_layer_renderer;
     MediaLayerRenderer m_media_layer_renderer;
+    // Per-renderer scratch framebuffer used to render Solid layers as
+    // a flat color at the active composition's size. Recreated when the
+    // composition size changes. Solid layers composite this FBO through
+    // the regular layer composite pass with their own blend mode and
+    // opacity, so they share the same compositor contract as the other
+    // kinds.
+    Framebuffer m_solid_output;
     LastCompositionRenderInfo m_last_render_info;
     const EffectPackageIndex* m_effect_package_index = nullptr;
     // Reusable scratch storage for layer-stack-revision and composition

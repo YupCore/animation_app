@@ -1064,14 +1064,14 @@ asset.grungeA
 scratch.blur
 ```
 
-## 18. Shader Operation
+## 18. Draw Operation
 
 Example:
 
 ```json
 {
   "id": "main",
-  "op": "shader",
+  "op": "draw",
   "program": "main",
   "samples": {
     "source": "input",
@@ -1097,15 +1097,15 @@ Purpose:
 
 Required string.
 
-For shader operations:
+For draw operations:
 
 ```json
-"op": "shader"
+"op": "draw"
 ```
 
 ### `program`
 
-Required for shader operations.
+Required for draw operations.
 
 References a key in `programs`.
 
@@ -1165,7 +1165,7 @@ For intermediate operations:
 
 Validation:
 
-* shader operations may write to `output` or `scratch.ID`;
+* draw operations may write to `output` or `scratch.ID`;
 * operations must not write to `input`, `backdrop`, `mask`, `previous`, or `asset.ID`.
 
 ## 19. Operation Settings
@@ -1180,7 +1180,7 @@ Example:
 ```json
 {
   "id": "blurInput",
-  "op": "shader",
+  "op": "draw",
   "program": "blur",
   "samples": {
     "source": "input"
@@ -1245,7 +1245,7 @@ Example:
   "operations": [
     {
       "id": "blurInput",
-      "op": "shader",
+      "op": "draw",
       "program": "blur",
       "samples": {
         "source": "input"
@@ -1259,7 +1259,7 @@ Example:
     },
     {
       "id": "main",
-      "op": "shader",
+      "op": "draw",
       "program": "main",
       "samples": {
         "source": "input",
@@ -1693,7 +1693,7 @@ The GPU executor should consume a validated/resolved representation, not raw JSO
     "operations": [
       {
         "id": "main",
-        "op": "shader",
+        "op": "draw",
         "program": "main",
         "samples": {
           "source": "input"
@@ -1785,7 +1785,7 @@ Because the color contract is straight alpha, full invert should invert relative
     "operations": [
       {
         "id": "blurX",
-        "op": "shader",
+        "op": "draw",
         "program": "blur",
         "samples": {
           "source": "input",
@@ -1802,7 +1802,7 @@ Because the color contract is straight alpha, full invert should invert relative
       },
       {
         "id": "blurY",
-        "op": "shader",
+        "op": "draw",
         "program": "blur",
         "samples": {
           "source": "scratch.blurX",
@@ -1819,7 +1819,7 @@ Because the color contract is straight alpha, full invert should invert relative
       },
       {
         "id": "composite",
-        "op": "shader",
+        "op": "draw",
         "program": "composite",
         "samples": {
           "source": "input",

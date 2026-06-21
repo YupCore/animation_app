@@ -12,11 +12,21 @@ The target contract is:
 - repeated binds are skipped by a CPU-side shadow state cache;
 - RAII helpers remain available for boundaries, tests, debug probes, and legacy
   migration seams;
+- GL object create/delete/recreate paths keep the cache from restoring stale
+  object names;
 - raw GL state mutation outside `EngineCore/src/gpu/` becomes rare and easy to
   audit.
 
 This is not a rendering rewrite. The first version should be a small state owner
 and a mechanical migration of the existing pass calls.
+
+## Tracker Notes
+
+- Phase 0 guardrail contract: keep query-restoring RAII helpers for boundaries,
+  tests, debug probes, and temporary migration seams; move production pass state
+  setup toward `GpuStateCache` sticky setters as phases migrate real draw paths.
+- The raw GL state report is intentionally reporting-only until Phase 8 turns
+  the allowlist into an enforced check.
 
 ## Current Problem
 
@@ -49,6 +59,9 @@ The important distinction:
 
 - RAII with `glGet*` is fine for boundary helpers and tests.
 - RAII with `glGet*` inside repeated draw/pass execution should be replaced.
+- State caching is not a license to restore previous state blindly. If a cached
+  previous program/FBO/buffer was deleted or recreated, restoring that stale GL
+  name is itself a state bug.
 
 ## Target Architecture
 
@@ -68,7 +81,10 @@ public:
     void useProgram(GLuint program);
     void bindVertexArray(GLuint vertex_array);
     void bindArrayBuffer(GLuint buffer);
-    void bindElementArrayBuffer(GLuint buffer);
+    // GL_ELEMENT_ARRAY_BUFFER is VAO state, not process-global state. Track it
+    // per VAO or keep EBO ownership inside Mesh; do not model it as one global
+    // sticky binding.
+    void bindElementArrayBufferForCurrentVertexArray(GLuint buffer);
     void bindPixelPackBuffer(GLuint buffer);
     void bindPixelUnpackBuffer(GLuint buffer);
     void bindUniformBuffer(GLuint buffer);
@@ -76,10 +92,13 @@ public:
 
     void bindTexture2D(GLuint unit, GLuint texture);
     void bindTextureArray(GLuint unit, GLuint texture);
+    void setPackState(PixelPackState state);
+    void setUnpackState(PixelUnpackState state);
 
     void setBlend(BlendState state);
     void setScissor(std::optional<ScissorRect> rect);
     void setCommonDrawState(CommonDrawState state);
+    void setDrawBuffers(std::span<const GLenum> attachments);
 };
 ```
 
@@ -88,8 +107,10 @@ The implementation should:
 - compare requested state against cached state before issuing GL calls;
 - never call `glGet*` in normal setters;
 - expose `invalidate()` for foreign or unknown GL mutation;
+- expose targeted invalidation when a known GL object is destroyed or recreated;
 - track enough state to make pass execution explicit without restoring previous
   state;
+- handle object-name reuse safely after delete/recreate;
 - support OpenGL 3.3 baseline.
 
 Add a light render context:
@@ -103,6 +124,32 @@ struct RenderContext {
 Use this as the migration seam. Do not create a renderer-wide service locator.
 Pass `RenderContext&` only to code that submits GL work.
 
+## Non-Negotiable GL Semantics
+
+These are the traps the migration must not paper over:
+
+- **Program lifetime:** deleting a current program must unbind it or invalidate
+  the cached current program. Scoped helpers and the state cache must never
+  restore a deleted program name.
+- **Framebuffer lifetime:** deleting or recreating an FBO must invalidate cached
+  read/draw framebuffer bindings for that object name.
+- **Texture lifetime:** deleting or recreating a texture must invalidate cached
+  texture bindings on every tracked unit/target that referenced it.
+- **Buffer lifetime:** deleting or reallocating buffers must invalidate cached
+  bindings where the binding affects later behavior. Instance-buffer growth must
+  force VAO attribute rebasing when offsets change.
+- **VAO/EBO ownership:** element-array-buffer binding and vertex attrib layout
+  are VAO state. `GpuStateCache` may cache the current VAO, but `Mesh` remains
+  responsible for its attribute layout and EBO binding contract.
+- **Pixel store:** `GL_PACK_*` and `GL_UNPACK_*` state is global and correctness
+  sensitive for readbacks/uploads. It is not just a performance detail.
+- **Draw buffers:** MRT passes must establish `glDrawBuffers` explicitly or
+  through the cache. This matters for filter scratch and any future multi-target
+  pass.
+- **External GL:** ImGui, host default-surface handoff, RenderDoc/debug hooks,
+  and any direct raw GL block must invalidate the cache before engine rendering
+  resumes unless it goes through cache-aware helpers.
+
 ## Rules
 
 ### Production Pass Rules
@@ -114,6 +161,9 @@ Pass `RenderContext&` only to code that submits GL work.
   similar state queries in normal execution.
 - A pass should not call raw `glBind*`, `glUseProgram`, `glViewport`, or
   `glActiveTexture` directly once migrated.
+- A pass that uses MRT sets draw buffers explicitly.
+- A pass that depends on pixel-store state either uses a cache-tracked pixel
+  store setter or remains classified as a boundary helper.
 
 ### Boundary Rules
 
@@ -128,6 +178,16 @@ RAII helpers remain valid for:
 
 Every unknown external GL boundary must call `GpuStateCache::invalidate()`
 before returning to cached rendering.
+
+Resource owners that delete or recreate GL names should not call full
+`invalidate()` by default. Prefer targeted invalidation hooks so normal resource
+churn does not throw away the whole cache:
+
+- `onProgramDeleted(GLuint)`;
+- `onFramebufferDeleted(GLuint)`;
+- `onTextureDeleted(GLuint)`;
+- `onBufferDeleted(GLuint)`;
+- `onVertexArrayDeleted(GLuint)`.
 
 ### Debug Validation Rules
 
@@ -145,11 +205,11 @@ Make the current state mutation surface visible before changing behavior.
 
 ### Work
 
-- Add a short note to `docs/native_core.md` or this document's tracker section
+- Add a short note to this document's tracker section
   stating the intended split:
   - RAII for boundaries;
   - `GpuStateCache` for production passes.
-- Add a grep/script check under `EngineCore/tests` or `tools/` that reports raw
+- Add a python script check under `tools/` that reports raw
   GL state calls outside approved files:
   - `glBindFramebuffer`
   - `glBindBuffer`
@@ -158,18 +218,21 @@ Make the current state mutation surface visible before changing behavior.
   - `glActiveTexture`
   - `glGetIntegerv`
   - `glGetBooleanv`
+  - `glIsEnabled`
+  - `glDrawBuffers`
 - Keep the check reporting-only at first.
-- Capture a benchmark/checkpoint before migration:
-  - paint stroke path;
-  - composition render with many layers;
-  - effect stack render;
-  - PBO presentation pump.
+- Add a second report for GL object deletion/recreation sites that will need
+  targeted cache invalidation hooks:
+  - `glDeleteProgram`
+  - `glDeleteFramebuffers`
+  - `glDeleteTextures`
+  - `glDeleteBuffers`
+  - `glDeleteVertexArrays`
 
 ### Acceptance
 
 - Report lists current direct state mutation sites.
 - No behavior changes.
-- Current focused GL state tests still pass.
 
 ## Phase 1 - Introduce GpuStateCache
 
@@ -189,20 +252,29 @@ Add the state cache without migrating major passes yet.
   - current program;
   - VAO;
   - array buffer;
-  - element array buffer;
+  - current VAO and per-VAO element array buffer where needed;
   - pixel pack buffer;
   - pixel unpack buffer;
+  - pack alignment and row length;
+  - unpack alignment and row length;
   - uniform buffer;
   - uniform-buffer indexed bindings used by the engine;
   - active texture unit;
   - bound 2D textures by unit;
   - bound texture arrays by unit;
+  - draw-buffer attachments for the currently bound draw FBO;
   - blend enabled/equation/factors;
   - scissor enabled/box;
-  - depth/cull/sRGB/color mask common draw state.
+  - depth/cull/sRGB/dither/color mask/depth mask common draw state.
 - Add `invalidate()` and `resetToKnownDefaults()`.
+- Add targeted object invalidation hooks for deleted/recreated GL names.
 - Add GL low-level tests that call setters repeatedly and assert final pixels or
   observable state.
+- Add lifecycle tests for:
+  - deleting the current program;
+  - deleting a bound FBO;
+  - deleting a texture currently cached on a unit;
+  - growing an instance buffer and rebasing VAO attributes.
 - Add debug-only state validation methods, but do not call them by default.
 
 ### Acceptance
@@ -210,6 +282,7 @@ Add the state cache without migrating major passes yet.
 - `engine_gl_low_level_tests` covers repeated setter no-op behavior.
 - No migrated pass depends on cache yet.
 - No new `glGet*` in production setters.
+- Cache does not restore stale program/FBO/texture/buffer names after deletion.
 
 ## Phase 2 - Thread State Through Renderer Entrypoints
 
@@ -228,6 +301,12 @@ Give render code access to the cache without changing pass semantics yet.
   - around ImGui/debug overlay integration if it mutates GL state;
   - after any legacy helper that intentionally restores unknown state through
     direct GL calls.
+- Wire GL resource wrappers to targeted invalidation hooks where the renderer
+  cache is available:
+  - `Shader`;
+  - `Framebuffer`;
+  - `Texture`;
+  - `Mesh` buffers/VAOs.
 - Add cache-backed variants in `GlHelpers` without removing existing helpers:
   - `bindFramebuffer(RenderContext&, ...)`
   - `bindTexture2D(RenderContext&, ...)`
@@ -239,6 +318,7 @@ Give render code access to the cache without changing pass semantics yet.
 - Existing pass callers still compile.
 - A small migrated test path can use `RenderContext`.
 - Cache invalidation points are explicit and documented in code comments.
+- GL resource deletion/recreation cannot leave stale cached state behind.
 
 ## Phase 3 - Migrate Low-Risk Non-Hot Helpers
 
@@ -255,6 +335,13 @@ composition hot paths.
   - simple media conversion passes such as `rgba_to_linear_pass.cpp` and
     `nv12_to_rgba_pass.cpp`.
 - Replace direct shader/program/texture/FBO calls with cache-backed calls.
+- For fullscreen helpers, cache:
+  - target framebuffer;
+  - viewport;
+  - program;
+  - texture units;
+  - draw buffers;
+  - blend/scissor/common draw state.
 - Keep existing RAII helpers in boundary readback/upload APIs.
 - Add tests that render the migrated paths twice with different prior state and
   verify the second render is not contaminated.
@@ -286,6 +373,7 @@ Remove query-based RAII from repeated composition/effect pass execution.
   - bind output, blend, program, and sample textures through the cache;
   - keep effect operation order unchanged;
   - do not introduce global sorting across effect operations.
+- Migrate MRT state for any pass writing multiple color attachments.
 - Add a pass-boundary debug validator call behind env var for these migrated
   passes.
 
@@ -317,6 +405,10 @@ Move interactive paint submission away from scoped state queries.
   for hot-path uploads:
   - avoid `ScopedBufferBinding(GL_ARRAY_BUFFER, ...)` in paint stamp uploads;
   - leave the existing scoped overload for setup and non-migrated callers.
+- Keep VAO layout ownership in `Mesh`:
+  - initial instance buffers must have nonzero storage when a layout is active;
+  - buffer growth must force attribute pointer rebase;
+  - element array buffer must be treated as VAO-owned state.
 - Be explicit about blend ownership:
   - additive coverage;
   - overwrite filter result;
@@ -354,8 +446,9 @@ state queries where the caller already has a cache.
   - read/draw FBO;
   - pack alignment/row length;
   through the cache where possible.
-- Pixel-store state can remain direct at first, but should become cache-tracked
-  if benchmarks show repeated overhead.
+- Upload paths must similarly set unpack buffer and unpack alignment/row length.
+- Pixel-store state may keep scoped boundary overloads, but migrated PBO/upload
+  paths should not leave pack/unpack state implicit.
 
 ### Acceptance
 
@@ -425,6 +518,7 @@ Make accidental state regressions harder to introduce.
 - New direct GL state calls outside the allowlist fail the check.
 - State-cache counters are available behind an env var.
 - `docs/native_core.md` references this plan or summarizes the final contract.
+- Deleted/recreated GL objects are covered by targeted invalidation tests.
 
 ## Testing Strategy
 
@@ -435,6 +529,7 @@ Use the narrowest useful tests per phase.
 - `engine_gl_low_level_tests`
 - Especially:
   - state guard/cache tests;
+  - object lifetime/cache invalidation tests;
   - readback helper contracts;
   - PBO ring tests;
   - pass state contracts.
@@ -478,4 +573,4 @@ When this refactor is complete:
 - RAII helpers are retained for boundaries and tests;
 - no production hot path depends on `glGet*` to discover state;
 - state bugs are caught by debug validation and raw-call allowlist checks.
-
+- object lifetime bugs cannot restore stale deleted GL names.

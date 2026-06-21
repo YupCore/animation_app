@@ -37,6 +37,7 @@ enum class LayerKind : std::uint8_t {
   Composition = 2u,
   Audio = 3u,
   Adjustment = 4u,
+  Solid = 5u,
 };
 
 inline bool is_supported_layer_kind(LayerKind kind) {
@@ -46,6 +47,7 @@ inline bool is_supported_layer_kind(LayerKind kind) {
     case LayerKind::Composition:
     case LayerKind::Audio:
     case LayerKind::Adjustment:
+    case LayerKind::Solid:
       return true;
   }
   return false;
@@ -63,6 +65,8 @@ inline const char* layer_kind_name(LayerKind kind) {
       return "Audio";
     case LayerKind::Adjustment:
       return "Adjustment";
+    case LayerKind::Solid:
+      return "Solid";
   }
   return "Unknown";
 }
@@ -595,6 +599,9 @@ struct Layer {
   std::uint64_t transform_revision = 0u;
   std::uint64_t content_revision = 0u;
   EffectStack effect_stack;
+  // Solid-color payload for LayerKind::Solid. Unused for other kinds.
+  // r,g,b are straight sRGB-decoded linear; a is straight alpha in [0,1].
+  std::array<float, 4> solid_rgba{{0.0f, 0.0f, 0.0f, 0.0f}};
 
   template <typename Archive, typename Self>
   static void serialize(Archive& archive, Self& self) {
@@ -622,7 +629,8 @@ struct Layer {
         self.render_revision,
         self.transform_revision,
         self.content_revision,
-        self.effect_stack);
+        self.effect_stack,
+        self.solid_rgba);
 
     if constexpr (!std::is_const_v<std::remove_reference_t<Self>>) {
       self.kind = static_cast<LayerKind>(kind);
@@ -639,6 +647,11 @@ struct Layer {
     for (const LayerMaskSlot& slot : self.masks) {
       if (!is_supported_layer_mask_slot(slot)) {
         throw std::runtime_error("unsupported layer mask slot");
+      }
+    }
+    for (float component : self.solid_rgba) {
+      if (!std::isfinite(component)) {
+        throw std::runtime_error("solid layer color components must be finite");
       }
     }
   }
@@ -1467,6 +1480,14 @@ inline bool is_adjustment_layer(const Layer& layer) {
   return is_adjustment_layer(layer.kind);
 }
 
+inline bool is_solid_layer(LayerKind kind) {
+  return kind == LayerKind::Solid;
+}
+
+inline bool is_solid_layer(const Layer& layer) {
+  return is_solid_layer(layer.kind);
+}
+
 // A layer is composited into the active frame only when it is visible, has
 // non-zero opacity at the sampled frame, and is one of the layer kinds that
 // the composition renderer can produce a source framebuffer for.
@@ -1478,7 +1499,8 @@ inline bool is_renderable_layer(const Layer& layer, FrameTime frame) {
          (layer.kind == LayerKind::Raster ||
           layer.kind == LayerKind::Media ||
           layer.kind == LayerKind::Composition ||
-          layer.kind == LayerKind::Adjustment);
+          layer.kind == LayerKind::Adjustment ||
+          layer.kind == LayerKind::Solid);
 }
 
 inline CompositionLayerContent* composition_content(Layer& layer) {

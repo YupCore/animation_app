@@ -338,7 +338,8 @@ void main() {
         stack: effectStack,
         packagesById: {effectPackage.id: effectPackage},
       ).single.propertyId;
-      final fakeEngine = _TimelineEngineService(layers: [layer])..activeFrame = 7;
+      final fakeEngine = _TimelineEngineService(layers: [layer])
+        ..activeFrame = 7;
       fakeEngine.effectStacksByLayerId[12] = effectStack;
       final container = ProviderContainer.test(
         overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
@@ -2173,6 +2174,134 @@ void main() {
     );
 
     expect(fakeEngine.layerFrameRangeCalls, [const (1, 12, 8, 23)]);
+  });
+
+  test('setLayerFrameRange clamps video media to source duration', () async {
+    final layer = _mediaLayer(
+      id: 12,
+      startFrame: 0,
+      endFrameExclusive: 24,
+      mediaDurationFrames: 24,
+    );
+    final fakeEngine = _TimelineEngineService(layers: [layer]);
+    final container = ProviderContainer.test(
+      overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
+    );
+    addTearDown(container.dispose);
+    final controller = container.read(timelinePanelControllerProvider.notifier);
+    controller.applyActiveCompositionLayers(
+      EngineCompositionLayerList(
+        compositionId: 1,
+        activeLayerId: 12,
+        layers: [layer],
+      ),
+    );
+
+    await controller.setLayerFrameRange(
+      layer,
+      startFrame: 5,
+      endFrameExclusive: 80,
+    );
+
+    expect(fakeEngine.layerFrameRangeCalls, [const (1, 12, 5, 29)]);
+  });
+
+  test(
+    'setLayerFrameRange clamps image sequences to source duration',
+    () async {
+      final layer = _mediaLayer(
+        id: 12,
+        sourceType: EngineMediaSourceType.imageSequence,
+        startFrame: 0,
+        endFrameExclusive: 12,
+        mediaDurationFrames: 12,
+      );
+      final fakeEngine = _TimelineEngineService(layers: [layer]);
+      final container = ProviderContainer.test(
+        overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
+      );
+      addTearDown(container.dispose);
+      final controller = container.read(
+        timelinePanelControllerProvider.notifier,
+      );
+      controller.applyActiveCompositionLayers(
+        EngineCompositionLayerList(
+          compositionId: 1,
+          activeLayerId: 12,
+          layers: [layer],
+        ),
+      );
+
+      await controller.setLayerFrameRange(
+        layer,
+        startFrame: 3,
+        endFrameExclusive: 40,
+      );
+
+      expect(fakeEngine.layerFrameRangeCalls, [const (1, 12, 3, 15)]);
+    },
+  );
+
+  test('setLayerFrameRange lets static images extend like stills', () async {
+    final layer = _mediaLayer(
+      id: 12,
+      sourceType: EngineMediaSourceType.staticImage,
+      startFrame: 0,
+      endFrameExclusive: 1,
+      mediaDurationFrames: 1,
+    );
+    final fakeEngine = _TimelineEngineService(layers: [layer]);
+    final container = ProviderContainer.test(
+      overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
+    );
+    addTearDown(container.dispose);
+    final controller = container.read(timelinePanelControllerProvider.notifier);
+    controller.applyActiveCompositionLayers(
+      EngineCompositionLayerList(
+        compositionId: 1,
+        activeLayerId: 12,
+        layers: [layer],
+      ),
+    );
+
+    await controller.setLayerFrameRange(
+      layer,
+      startFrame: 0,
+      endFrameExclusive: 80,
+    );
+
+    expect(fakeEngine.layerFrameRangeCalls, [const (1, 12, 0, 80)]);
+  });
+
+  test('setLayerFrameRange clamps audio layers to source duration', () async {
+    final layer = _layer(
+      id: 12,
+      kind: EngineLayerKind.audio,
+      startFrame: 0,
+      endFrameExclusive: 48,
+      mediaDurationFrames: 48,
+    );
+    final fakeEngine = _TimelineEngineService(layers: [layer]);
+    final container = ProviderContainer.test(
+      overrides: [engineServiceProvider.overrideWith(() => fakeEngine)],
+    );
+    addTearDown(container.dispose);
+    final controller = container.read(timelinePanelControllerProvider.notifier);
+    controller.applyActiveCompositionLayers(
+      EngineCompositionLayerList(
+        compositionId: 1,
+        activeLayerId: 12,
+        layers: [layer],
+      ),
+    );
+
+    await controller.setLayerFrameRange(
+      layer,
+      startFrame: 8,
+      endFrameExclusive: 120,
+    );
+
+    expect(fakeEngine.layerFrameRangeCalls, [const (1, 12, 8, 56)]);
   });
 
   test(
@@ -4174,6 +4303,7 @@ EngineLayerSnapshot _layer({
   int maskCount = 0,
   bool isMaskSource = false,
   int maskTargetLayerId = 0,
+  int mediaDurationFrames = 0,
 }) {
   return EngineLayerSnapshot(
     compositionId: compositionId,
@@ -4199,6 +4329,7 @@ EngineLayerSnapshot _layer({
     scaleY: scaleY,
     rotationDegrees: rotationDegrees,
     opacity: opacity,
+    mediaDurationFrames: mediaDurationFrames,
     audioGain: audioGain,
     audioPan: audioPan,
     audioMuted: audioMuted,
@@ -4221,7 +4352,11 @@ EngineLayerSnapshot _mediaLayer({
   double scaleY = 1,
   double rotationDegrees = 0,
   double opacity = 1,
+  EngineMediaSourceType sourceType = EngineMediaSourceType.video,
+  int? mediaDurationFrames,
 }) {
+  final resolvedMediaDurationFrames =
+      mediaDurationFrames ?? endFrameExclusive - startFrame;
   return EngineLayerSnapshot(
     compositionId: compositionId,
     id: id,
@@ -4241,10 +4376,10 @@ EngineLayerSnapshot _mediaLayer({
     scaleY: scaleY,
     rotationDegrees: rotationDegrees,
     opacity: opacity,
-    mediaSourceType: EngineMediaSourceType.video,
+    mediaSourceType: sourceType,
     mediaWidth: 1920,
     mediaHeight: 1080,
-    mediaDurationFrames: endFrameExclusive - startFrame,
+    mediaDurationFrames: resolvedMediaDurationFrames,
     mediaFpsNumerator: 24,
     mediaFpsDenominator: 1,
     mediaResolved: true,
@@ -4438,6 +4573,18 @@ EngineLayerSnapshot _copyLayer(
     mediaFpsDenominator: layer.mediaFpsDenominator,
     mediaResolved: layer.mediaResolved,
     mediaMissing: layer.mediaMissing,
+    audioSourceId: layer.audioSourceId,
+    audioStreamIndex: layer.audioStreamIndex,
+    audioSourceStartSample: layer.audioSourceStartSample,
+    audioSourceLengthSamples: layer.audioSourceLengthSamples,
+    audioGain: layer.audioGain,
+    audioPan: layer.audioPan,
+    audioMuted: layer.audioMuted,
+    audioSolo: layer.audioSolo,
+    solidR: layer.solidR,
+    solidG: layer.solidG,
+    solidB: layer.solidB,
+    solidA: layer.solidA,
   );
 }
 

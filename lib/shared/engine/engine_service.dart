@@ -84,7 +84,8 @@ enum EngineCommandType {
   reloadShaders(50),
   setLayerAudioEnabled(51),
   setLayerBlendMode(52),
-  captureStructuralUndoToken(53);
+  captureStructuralUndoToken(53),
+  setLayerSolidColor(54);
 
   const EngineCommandType(this.value);
   final int value;
@@ -1328,6 +1329,55 @@ class EngineService extends _$EngineService {
       'labelSlot': labelSlot,
     });
     return _readRequiredResponseId(result, 'createAdjustmentLayer', 'layerId');
+  }
+
+  Future<int> createSolidLayer({
+    required int compositionId,
+    required List<double> rgba,
+    String? name,
+    int labelSlot = 0,
+  }) async {
+    _requireInitialized();
+    if (rgba.length != 4) {
+      throw ArgumentError.value(rgba, 'rgba', 'must have length 4 [r, g, b, a]');
+    }
+    final result = await _invokeLifecycleResult('createSolidLayer', {
+      'compositionId': compositionId,
+      'labelSlot': labelSlot,
+      'rgba': rgba,
+      if (name != null && name.isNotEmpty) 'name': name,
+    });
+    return _readRequiredResponseId(result, 'createSolidLayer', 'layerId');
+  }
+
+  Future<void> setLayerSolidColor({
+    required int compositionId,
+    required int layerId,
+    required List<double> rgba,
+  }) async {
+    _requireInitialized();
+    if (rgba.length != 4) {
+      throw ArgumentError.value(rgba, 'rgba', 'must have length 4 [r, g, b, a]');
+    }
+    final writer = BinaryWriter()
+      ..writeU32(1) // version
+      ..writeU32(compositionId)
+      ..writeU32(layerId)
+      ..writeF32(rgba[0])
+      ..writeF32(rgba[1])
+      ..writeF32(rgba[2])
+      ..writeF32(rgba[3]);
+    final response = await _invokeEngineCommand(
+      EngineCommandType.setLayerSolidColor,
+      payload: writer.toBytes(),
+    );
+    if (response.statusCode != 0) {
+      throw PlatformException(
+        code: 'ENGINE_COMMAND_FAILED',
+        message: 'setLayerSolidColor failed: status=${response.statusCode}',
+        details: response.errorMessage,
+      );
+    }
   }
 
   Future<List<EngineImportedMediaSource>> importMediaFile({

@@ -51,6 +51,7 @@ bool IsDocumentMutatingCommand(EngineCommandType type)
         case ENGINE_COMMAND_SET_LAYER_VISIBLE:
         case ENGINE_COMMAND_SET_LAYER_AUDIO_ENABLED:
         case ENGINE_COMMAND_SET_LAYER_BLEND_MODE:
+        case ENGINE_COMMAND_SET_LAYER_SOLID_COLOR:
         case ENGINE_COMMAND_SET_LAYER_FRAME_RANGE:
         case ENGINE_COMMAND_DELETE_LAYER:
         case ENGINE_COMMAND_MOVE_LAYER:
@@ -397,6 +398,23 @@ struct LayerBlendModeCommandPayloadV1 {
                 self.composition_id,
                 self.layer_id,
                 self.blend_mode);
+    }
+};
+
+struct LayerSolidColorCommandPayloadV1 {
+    friend zpp::serializer::access;
+
+    std::uint32_t version = kCommandPayloadVersion1;
+    std::uint32_t composition_id = 0u;
+    std::uint32_t layer_id = 0u;
+    std::array<float, 4> solid_rgba{{0.0f, 0.0f, 0.0f, 0.0f}};
+
+    template <typename Archive, typename Self>
+    static void serialize(Archive& archive, Self& self) {
+        archive(self.version,
+                self.composition_id,
+                self.layer_id,
+                self.solid_rgba);
     }
 };
 
@@ -1489,6 +1507,33 @@ EngineStatus ApplyLayerBlendModeCommand(
             payload.layer_id,
             blend_mode)) {
         SetLastError(std::string(context) + ": renderer rejected layer blend mode");
+        return ENGINE_STATUS_ENGINE_FAILURE;
+    }
+    clear_engine_api_error(g_error_sink);
+    return ENGINE_STATUS_OK;
+}
+
+EngineStatus ApplyLayerSolidColorCommand(
+    AnimationAPP::EngineInstance* engine,
+    const LayerSolidColorCommandPayloadV1& payload,
+    const char* context) {
+    if (payload.composition_id == 0u || payload.layer_id == 0u) {
+        SetLastError(std::string(context) + ": invalid composition or layer id");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    for (float c : payload.solid_rgba) {
+        if (!std::isfinite(c) || c < 0.0f || c > 1.0f) {
+            SetLastError(std::string(context) +
+                         ": solid_rgba components must be finite and in [0, 1]");
+            return ENGINE_STATUS_INVALID_ARGUMENT;
+        }
+    }
+    if (!engine->setLayerSolidColor(
+            payload.composition_id,
+            payload.layer_id,
+            payload.solid_rgba)) {
+        SetLastError(std::string(context) +
+                     ": renderer rejected layer solid color");
         return ENGINE_STATUS_ENGINE_FAILURE;
     }
     clear_engine_api_error(g_error_sink);
@@ -2607,6 +2652,23 @@ EngineResponse DispatchEngineCommand(AnimationAPP::EngineInstance* engine, const
                 status = ApplyLayerBlendModeCommand(
                     engine,
                     blend_mode_payload,
+                    context);
+            }
+            response.statusCode = static_cast<int>(status);
+            return response;
+        }
+        case ENGINE_COMMAND_SET_LAYER_SOLID_COLOR: {
+            LayerSolidColorCommandPayloadV1 solid_color_payload;
+            const char* context = "engine_post_command: set layer solid color";
+            EngineStatus status = DecodeCommandPayload(
+                payload,
+                payload_size,
+                solid_color_payload,
+                context);
+            if (status == ENGINE_STATUS_OK) {
+                status = ApplyLayerSolidColorCommand(
+                    engine,
+                    solid_color_payload,
                     context);
             }
             response.statusCode = static_cast<int>(status);

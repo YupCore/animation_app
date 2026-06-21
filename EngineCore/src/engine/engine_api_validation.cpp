@@ -20,8 +20,10 @@ static_assert(sizeof(EngineImportedMediaSummary) == 192, "Imported media summary
 static_assert(sizeof(EngineImportedMediaBatch) == 32, "Imported media batch wire size drifted");
 static_assert(sizeof(EngineMediaLayerCreateParams) == 160, "Media layer create params wire size drifted");
 static_assert(sizeof(EngineAudioLayerCreateParams) == 96, "Audio layer create params wire size drifted");
+static_assert(sizeof(EngineSolidLayerCreateParams) == 56, "Solid layer create params wire size drifted");
+static_assert(sizeof(EngineLayerSolidColorParams) == 48, "Layer solid color params wire size drifted");
 static_assert(sizeof(EngineCompositionLayerList) == 40, "Composition layer list wire size drifted");
-static_assert(sizeof(EngineLayerSummary) == 272, "Layer summary wire size drifted");
+static_assert(sizeof(EngineLayerSummary) == 288, "Layer summary wire size drifted");
 static_assert(sizeof(EngineLayerMaskSlotSummary) == 64, "Layer mask slot summary wire size drifted");
 static_assert(sizeof(EngineCompositionTimeline) == 120, "Composition timeline wire size drifted");
 static_assert(sizeof(EngineRasterLayerTimeline) == 56, "Raster layer timeline wire size drifted");

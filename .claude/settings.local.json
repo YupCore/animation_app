@@ -122,7 +122,8 @@
       "PowerShell(cmd /c \"call D:\\\\VS2026\\\\VC\\\\Auxiliary\\\\Build\\\\vcvars64.bat >nul 2>&1 && cmake --build D:\\\\source\\\\animation_app\\\\EngineCore\\\\out\\\\build\\\\x64-debug-tests --target engine_core_tests 2>&1\" | Select-Object -Last 12)",
       "Bash(Get-ChildItem -Path D:\\\\source\\\\animation_app\\\\EngineCore -Recurse -Filter \"render_target*.h\" -ErrorAction SilentlyContinue)",
       "Bash(Select-Object -ExpandProperty FullName)",
-      "Bash(Get-ChildItem -Path D:\\\\source\\\\animation_app\\\\EngineCore -Recurse -Filter \"color_space*\" -ErrorAction SilentlyContinue)"
+      "Bash(Get-ChildItem -Path D:\\\\source\\\\animation_app\\\\EngineCore -Recurse -Filter \"color_space*\" -ErrorAction SilentlyContinue)",
+      "Bash(Select-Object -First 200)"
     ]
   },
   "enableAllProjectMcpServers": true,

@@ -953,6 +953,50 @@ static bool ParseLayerCreateParams(const flutter::EncodableMap &map,
   return true;
 }
 
+static bool ParseSolidLayerCreateParams(const flutter::EncodableMap &map,
+                                        const char *context,
+                                        EngineSolidLayerCreateParams *out_params,
+                                        std::string *out_name,
+                                        std::string *error) {
+  if (!out_name) {
+    *error = std::string(context) + " parser output storage missing";
+    return false;
+  }
+  EngineSolidLayerCreateParams params =
+      engine_solid_layer_create_params_defaults_v1();
+  if (!ReadRequiredUint32(map, "compositionId", context, &params.composition_id,
+                          error) ||
+      !ReadRequiredUint32AllowZero(map, "labelSlot", context,
+                                   &params.label_slot, error)) {
+    return false;
+  }
+  const auto rgba_it = map.find(flutter::EncodableValue("rgba"));
+  if (rgba_it == map.end()) {
+    *error = std::string(context) + " missing required list: rgba";
+    return false;
+  }
+  const auto *list = std::get_if<flutter::EncodableList>(&rgba_it->second);
+  if (!list || list->size() != 4u) {
+    *error = std::string(context) +
+             " rgba must be a list of 4 numbers [r, g, b, a]";
+    return false;
+  }
+  for (size_t i = 0; i < 4u; ++i) {
+    const auto *value = std::get_if<double>(&(*list)[i]);
+    if (!value) {
+      *error = std::string(context) + " rgba entries must be numbers";
+      return false;
+    }
+    params.solid_rgba[i] = static_cast<float>(*value);
+  }
+  if (!ReadOptionalString(map, "name", context, out_name, error)) {
+    return false;
+  }
+  params.name = out_name->empty() ? nullptr : out_name->c_str();
+  *out_params = params;
+  return true;
+}
+
 static bool ParseMediaImportFileParams(const flutter::EncodableMap &map,
                                        const char *context,
                                        EngineMediaImportFileParams *out_params,
@@ -5491,6 +5535,49 @@ void EnginePlugin::HandleLifecycleCall(
     if (status != ENGINE_STATUS_OK) {
       FinishEngineStatusError(result.get(), "CREATE_ADJUSTMENT_LAYER_FAILED",
                               "engine_create_adjustment_layer", status);
+      return;
+    }
+    result->Success(flutter::EncodableValue(flutter::EncodableMap{
+        {flutter::EncodableValue("statusCode"),
+         flutter::EncodableValue(static_cast<int>(ENGINE_STATUS_OK))},
+        {flutter::EncodableValue("layerId"),
+         flutter::EncodableValue(static_cast<int64_t>(layer_id))},
+    }));
+
+  } else if (name == "createSolidLayer") {
+    const auto *args = std::get_if<flutter::EncodableMap>(call.arguments());
+    if (!args) {
+      result->Error("BAD_ARGS", "createSolidLayer expects a map");
+      return;
+    }
+    if (!engine_) {
+      result->Error("CREATE_SOLID_LAYER_FAILED", "missing engine instance");
+      return;
+    }
+
+    EngineSolidLayerCreateParams params{};
+    std::string name_storage;
+    std::string parse_error;
+    if (!ParseSolidLayerCreateParams(*args, "createSolidLayer", &params,
+                                    &name_storage, &parse_error)) {
+      result->Error("BAD_ARGS", parse_error);
+      return;
+    }
+
+    EngineStatus status = ENGINE_STATUS_OK;
+    uint32_t layer_id = 0u;
+    try {
+      RunEngineTaskSync([this, &params, &status, &layer_id]() {
+        status = engine_ ? engine_create_solid_layer(engine_, &params, &layer_id)
+                         : ENGINE_STATUS_INVALID_HANDLE;
+      });
+    } catch (const std::exception &e) {
+      result->Error("CREATE_SOLID_LAYER_FAILED", e.what());
+      return;
+    }
+    if (status != ENGINE_STATUS_OK) {
+      FinishEngineStatusError(result.get(), "CREATE_SOLID_LAYER_FAILED",
+                              "engine_create_solid_layer", status);
       return;
     }
     result->Success(flutter::EncodableValue(flutter::EncodableMap{

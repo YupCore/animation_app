@@ -214,4 +214,79 @@ void main() {
       throwsA(isA<FormatException>()),
     );
   });
+
+  test('EngineLayerKind fromValue accepts solid (5)', () {
+    expect(EngineLayerKind.fromValue(5), EngineLayerKind.solid);
+    expect(EngineLayerKind.solid.value, 5);
+  });
+
+  test('EngineLayerSnapshot parses solid color fields when present', () {
+    final layer = EngineLayerSnapshot.fromMethodChannelMap(<String, Object>{
+      'compositionId': 1,
+      'id': 10,
+      'order': 0,
+      'kind': EngineLayerKind.solid.value,
+      'name': 'Solid 10',
+      'labelSlot': 0,
+      'visible': true,
+      'locked': false,
+      'fxCount': 0,
+      'sourceCompositionId': 0,
+      'maskCount': 0,
+      'isMaskSource': false,
+      'maskTargetLayerId': 0,
+      'startFrame': 0,
+      'endFrameExclusive': 120,
+      'anchorX': 640.0,
+      'anchorY': 360.0,
+      'positionX': 0.0,
+      'positionY': 0.0,
+      'scaleX': 1.0,
+      'scaleY': 1.0,
+      'rotationDegrees': 0.0,
+      'opacity': 1.0,
+      'hasSolidColor': true,
+      'solidR': 0.5,
+      'solidG': 0.25,
+      'solidB': 0.125,
+      'solidA': 1.0,
+    });
+    expect(layer.kind, EngineLayerKind.solid);
+    expect(layer.solidR, closeTo(0.5, 0.0001));
+    expect(layer.solidG, closeTo(0.25, 0.0001));
+    expect(layer.solidB, closeTo(0.125, 0.0001));
+    expect(layer.solidA, closeTo(1.0, 0.0001));
+  });
+
+  test('EngineLayerSnapshot defaults solid fields to zero when absent', () {
+    final layer = EngineLayerSnapshot.fromMethodChannelMap(<String, Object>{
+      'compositionId': 1,
+      'id': 11,
+      'order': 0,
+      'kind': EngineLayerKind.raster.value,
+      'name': 'Layer 11',
+      'labelSlot': 0,
+      'visible': true,
+      'locked': false,
+      'fxCount': 0,
+      'sourceCompositionId': 0,
+      'maskCount': 0,
+      'isMaskSource': false,
+      'maskTargetLayerId': 0,
+      'startFrame': 0,
+      'endFrameExclusive': 120,
+      'anchorX': 0.0,
+      'anchorY': 0.0,
+      'positionX': 0.0,
+      'positionY': 0.0,
+      'scaleX': 1.0,
+      'scaleY': 1.0,
+      'rotationDegrees': 0.0,
+      'opacity': 1.0,
+    });
+    expect(layer.solidR, 0.0);
+    expect(layer.solidG, 0.0);
+    expect(layer.solidB, 0.0);
+    expect(layer.solidA, 0.0);
+  });
 }

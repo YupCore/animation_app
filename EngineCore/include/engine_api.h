@@ -132,6 +132,8 @@ typedef struct {
 #define ENGINE_MISSING_MEDIA_BATCH_VERSION_1 1u
 #define ENGINE_MEDIA_LAYER_CREATE_PARAMS_VERSION_1 1u
 #define ENGINE_AUDIO_LAYER_CREATE_PARAMS_VERSION_1 1u
+#define ENGINE_SOLID_LAYER_CREATE_PARAMS_VERSION_1 1u
+#define ENGINE_LAYER_SOLID_COLOR_PARAMS_VERSION_1 1u
 #define ENGINE_TRANSFORM_OVERRIDE_VERSION_1 1u
 #define ENGINE_ADD_LAYER_EFFECT_PARAMS_VERSION_1 1u
 #define ENGINE_UPDATE_LAYER_EFFECT_PARAMS_VERSION_1 1u
@@ -162,6 +164,7 @@ typedef enum {
   ENGINE_LAYER_KIND_COMPOSITION = 2,
   ENGINE_LAYER_KIND_AUDIO = 3,
   ENGINE_LAYER_KIND_ADJUSTMENT = 4,
+  ENGINE_LAYER_KIND_SOLID = 5,
 } EngineLayerKind;
 
 typedef enum {
@@ -456,6 +459,13 @@ typedef struct {
   uint32_t mask_count;
   uint32_t is_mask_source;
   uint32_t mask_target_layer_id;
+  // Solid-color payload for LayerKind::Solid. `has_solid_color` is
+  // non-zero when this layer carries an active solid color (mirrors
+  // `kind == ENGINE_LAYER_KIND_SOLID`). `solid_rgba` is the straight
+  // sRGB UI color in [0, 1] (r, g, b, a). The renderer decodes to
+  // linear at the layer-composite boundary.
+  uint32_t has_solid_color;
+  float solid_rgba[4];
 } EngineLayerSummary;
 
 static inline EngineLayerSummary engine_layer_summary_defaults_v1(void) {
@@ -494,6 +504,11 @@ static inline EngineLayerSummary engine_layer_summary_defaults_v1(void) {
   summary.mask_count = 0u;
   summary.is_mask_source = 0u;
   summary.mask_target_layer_id = 0u;
+  summary.has_solid_color = 0u;
+  summary.solid_rgba[0] = 0.0f;
+  summary.solid_rgba[1] = 0.0f;
+  summary.solid_rgba[2] = 0.0f;
+  summary.solid_rgba[3] = 0.0f;
   return summary;
 }
 
@@ -954,6 +969,60 @@ engine_audio_layer_create_params_defaults_v1(void) {
   params.solo = 0u;
   params.name = NULL;
   params.reserved2 = 0u;
+  return params;
+}
+
+typedef struct {
+  uint32_t struct_size;
+  uint32_t version;
+  uint32_t composition_id;
+  uint32_t label_slot;
+  float solid_rgba[4]; // straight sRGB UI color in [0, 1]
+  uint32_t reserved0;
+  const char *name;    // optional; NULL or empty => default "Solid <id>"
+  uint64_t reserved1;
+} EngineSolidLayerCreateParams;
+
+static inline EngineSolidLayerCreateParams
+engine_solid_layer_create_params_defaults_v1(void) {
+  EngineSolidLayerCreateParams params = {0};
+  params.struct_size = (uint32_t)sizeof(EngineSolidLayerCreateParams);
+  params.version = ENGINE_SOLID_LAYER_CREATE_PARAMS_VERSION_1;
+  params.composition_id = 0u;
+  params.label_slot = 0u;
+  params.solid_rgba[0] = 1.0f; // default to opaque white
+  params.solid_rgba[1] = 1.0f;
+  params.solid_rgba[2] = 1.0f;
+  params.solid_rgba[3] = 1.0f;
+  params.reserved0 = 0u;
+  params.name = NULL;
+  params.reserved1 = 0u;
+  return params;
+}
+
+typedef struct {
+  uint32_t struct_size;
+  uint32_t version;
+  uint32_t composition_id;
+  uint32_t layer_id;
+  float solid_rgba[4];
+  uint32_t reserved0;
+  uint64_t reserved1;
+} EngineLayerSolidColorParams;
+
+static inline EngineLayerSolidColorParams
+engine_layer_solid_color_params_defaults_v1(void) {
+  EngineLayerSolidColorParams params = {0};
+  params.struct_size = (uint32_t)sizeof(EngineLayerSolidColorParams);
+  params.version = ENGINE_LAYER_SOLID_COLOR_PARAMS_VERSION_1;
+  params.composition_id = 0u;
+  params.layer_id = 0u;
+  params.solid_rgba[0] = 1.0f;
+  params.solid_rgba[1] = 1.0f;
+  params.solid_rgba[2] = 1.0f;
+  params.solid_rgba[3] = 1.0f;
+  params.reserved0 = 0u;
+  params.reserved1 = 0u;
   return params;
 }
 
@@ -2024,6 +2093,7 @@ typedef enum {
   ENGINE_COMMAND_SET_LAYER_AUDIO_ENABLED = 51,
   ENGINE_COMMAND_SET_LAYER_BLEND_MODE = 52,
   ENGINE_COMMAND_CAPTURE_STRUCTURAL_UNDO_TOKEN = 53,
+  ENGINE_COMMAND_SET_LAYER_SOLID_COLOR = 54,
 } EngineCommandType;
 
 typedef struct {
@@ -2137,6 +2207,10 @@ engine_create_composition_layer(void *handle,
 EngineStatus engine_create_adjustment_layer(void *handle,
                                             const EngineLayerCreateParams *params,
                                             uint32_t *out_layer_id);
+EngineStatus
+engine_create_solid_layer(void *handle,
+                          const EngineSolidLayerCreateParams *params,
+                          uint32_t *out_layer_id);
 EngineStatus engine_import_media_file(void *handle,
                                       const EngineMediaImportFileParams *params,
                                       EngineImportedMediaBatch *out_batch);

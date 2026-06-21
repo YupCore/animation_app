@@ -44,6 +44,7 @@ void main() {
                 'packagePath': r'D:\assets\effects\user\bad_effect',
                 'effectId': 'app.effects.bad',
                 'category': 'validation',
+                'fieldPath': 'programs',
                 'message': 'unsupported shader API',
               }),
             )

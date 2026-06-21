@@ -94,6 +94,12 @@ class TimelinePanelState {
   final int precomposeDialogRequestId;
   final bool onionSettingsOpen;
   final int onionSettingsRequestId;
+  // Solid Layer settings dialog state. When open, the floating editor
+  // window in the timeline panel surfaces a name field + color picker
+  // for the layer at `solidLayerSettingsLayerId`.
+  final bool solidLayerSettingsOpen;
+  final int solidLayerSettingsRequestId;
+  final int solidLayerSettingsLayerId;
   final bool playbackActive;
   final PreviewBackPressureReason previewBackPressureReason;
   final int lastPresentedFrame;
@@ -141,6 +147,9 @@ class TimelinePanelState {
     required this.precomposeDialogRequestId,
     required this.onionSettingsOpen,
     required this.onionSettingsRequestId,
+    required this.solidLayerSettingsOpen,
+    required this.solidLayerSettingsRequestId,
+    required this.solidLayerSettingsLayerId,
     required this.playbackActive,
     required this.previewBackPressureReason,
     required this.lastPresentedFrame,
@@ -189,6 +198,9 @@ class TimelinePanelState {
     precomposeDialogRequestId: 0,
     onionSettingsOpen: false,
     onionSettingsRequestId: 0,
+    solidLayerSettingsOpen: false,
+    solidLayerSettingsRequestId: 0,
+    solidLayerSettingsLayerId: 0,
     playbackActive: false,
     previewBackPressureReason: PreviewBackPressureReason.idle,
     lastPresentedFrame: 0,
@@ -238,6 +250,9 @@ class TimelinePanelState {
     int? precomposeDialogRequestId,
     bool? onionSettingsOpen,
     int? onionSettingsRequestId,
+    bool? solidLayerSettingsOpen,
+    int? solidLayerSettingsRequestId,
+    int? solidLayerSettingsLayerId,
     bool? playbackActive,
     PreviewBackPressureReason? previewBackPressureReason,
     int? lastPresentedFrame,
@@ -305,6 +320,12 @@ class TimelinePanelState {
       onionSettingsOpen: onionSettingsOpen ?? this.onionSettingsOpen,
       onionSettingsRequestId:
           onionSettingsRequestId ?? this.onionSettingsRequestId,
+      solidLayerSettingsOpen:
+          solidLayerSettingsOpen ?? this.solidLayerSettingsOpen,
+      solidLayerSettingsRequestId:
+          solidLayerSettingsRequestId ?? this.solidLayerSettingsRequestId,
+      solidLayerSettingsLayerId:
+          solidLayerSettingsLayerId ?? this.solidLayerSettingsLayerId,
       playbackActive: playbackActive ?? this.playbackActive,
       previewBackPressureReason:
           previewBackPressureReason ?? this.previewBackPressureReason,

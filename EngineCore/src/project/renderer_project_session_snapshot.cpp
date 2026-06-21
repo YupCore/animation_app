@@ -2,6 +2,7 @@
 #include "assets/asset_resolver.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstring>
 #include <map>
 
@@ -61,6 +62,45 @@ namespace AnimationAPP
             std::uint32_t missing = 0u;
             fill_media_resolution_flags(content, &resolved, &missing);
             return missing != 0u && resolved == 0u;
+        }
+
+        const ImportedMediaSource* find_imported_source(
+            const ProjectDocument& document,
+            std::uint64_t source_id)
+        {
+            for (const ImportedMediaSource& source : document.imported_media) {
+                if (source.source_id == source_id) {
+                    return &source;
+                }
+            }
+            return nullptr;
+        }
+
+        std::uint32_t audio_layer_duration_frames(
+            const ProjectDocument& document,
+            const Composition& composition,
+            const AudioLayerContent& content)
+        {
+            const ImportedMediaSource* source =
+                find_imported_source(document, content.imported_source_id);
+            if (!source || source->audio_sample_rate == 0u) {
+                return 0u;
+            }
+
+            double duration_seconds = source->audio_duration_seconds;
+            if (content.source_length_samples > 0) {
+                duration_seconds =
+                    static_cast<double>(content.source_length_samples) /
+                    static_cast<double>(source->audio_sample_rate);
+            }
+            const double fps = composition_fps(composition);
+            const double frames = duration_seconds * fps;
+            if (!std::isfinite(frames) || frames <= 0.0) {
+                return source->default_layer_duration_frames;
+            }
+            return (std::max)(
+                1u,
+                static_cast<std::uint32_t>(std::ceil(frames)));
         }
 
     } // namespace
@@ -196,6 +236,18 @@ namespace AnimationAPP
                     *content,
                     &summary.media_resolved,
                     &summary.media_missing);
+            } else if (const AudioLayerContent* content =
+                           audio_content(layer)) {
+                summary.media_duration_frames = audio_layer_duration_frames(
+                    m_projectDocument,
+                    *composition,
+                    *content);
+            } else if (is_solid_layer(layer)) {
+                summary.has_solid_color = 1u;
+                summary.solid_rgba[0] = layer.solid_rgba[0];
+                summary.solid_rgba[1] = layer.solid_rgba[1];
+                summary.solid_rgba[2] = layer.solid_rgba[2];
+                summary.solid_rgba[3] = layer.solid_rgba[3];
             }
             summary.start_frame = layer.frame_range.start_frame;
             summary.end_frame_exclusive =

@@ -173,6 +173,10 @@ bool set_layer_properties(ProjectDocument &document,
 bool set_layer_blend_mode(ProjectDocument &document,
                           std::uint32_t composition_id, std::uint32_t layer_id,
                           BlendMode blend_mode);
+bool set_layer_solid_color(ProjectDocument &document,
+                           std::uint32_t composition_id,
+                           std::uint32_t layer_id,
+                           std::array<float, 4> rgba);
 bool set_audio_layer_properties(ProjectDocument &document,
                                 std::uint32_t composition_id,
                                 std::uint32_t layer_id, float gain, float pan,
@@ -253,6 +257,11 @@ Layer *create_composition_layer(ProjectDocument &document,
 Layer *create_adjustment_layer(ProjectDocument &document,
                                std::uint32_t composition_id,
                                std::uint32_t label_slot = 0u);
+Layer *create_solid_layer(ProjectDocument &document,
+                          std::uint32_t composition_id,
+                          std::array<float, 4> rgba,
+                          std::uint32_t label_slot = 0u,
+                          const std::string &name = std::string());
 Layer *create_media_layer(ProjectDocument &document,
                           std::uint32_t composition_id,
                           const MediaLayerContent &content,

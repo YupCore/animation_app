@@ -244,6 +244,12 @@ private:
   bool createAdjustmentLayer(Renderer &renderer, std::uint32_t composition_id,
                              std::uint32_t label_slot,
                              std::uint32_t *out_layer_id);
+  bool createSolidLayer(Renderer &renderer, std::uint32_t composition_id,
+                        std::array<float, 4> rgba,
+                        std::uint32_t label_slot, const std::string &name,
+                        std::uint32_t *out_layer_id);
+  bool setLayerSolidColor(Renderer &renderer, std::uint32_t composition_id,
+                          std::uint32_t layer_id, std::array<float, 4> rgba);
   bool importMediaFile(std::uint32_t composition_id, const std::string &path,
                        std::vector<ImportedMediaSource> *out_sources);
   bool importMediaFolder(std::uint32_t composition_id,

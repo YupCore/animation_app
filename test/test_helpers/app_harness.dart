@@ -3152,6 +3152,8 @@ class _HarnessEngineService extends EngineService {
     required EngineAnimatedPropertyDomain domain,
     required int slotIndex,
     required int componentIndex,
+    int? effectInstanceId,
+    String effectParameterId = '',
   }) async {
     togglePropertyAnimationCalls?.add(
       EngineTogglePropertyAnimationCall(
@@ -3230,6 +3232,8 @@ class _HarnessEngineService extends EngineService {
     required EngineAnimatedPropertyDomain domain,
     required int slotIndex,
     required int componentIndex,
+    int? effectInstanceId,
+    String effectParameterId = '',
     int? frameIndex,
     int? timeUnits,
     required double value,
@@ -3320,6 +3324,8 @@ class _HarnessEngineService extends EngineService {
     required EngineAnimatedPropertyDomain domain,
     required int slotIndex,
     required int componentIndex,
+    int? effectInstanceId,
+    String effectParameterId = '',
     List<int>? frames,
     List<int>? timeUnits,
   }) async {
@@ -3369,6 +3375,8 @@ class _HarnessEngineService extends EngineService {
     required EngineAnimatedPropertyDomain domain,
     required int slotIndex,
     required int componentIndex,
+    int? effectInstanceId,
+    String effectParameterId = '',
     List<int>? frames,
     List<int>? timeUnits,
     int? frameDelta,
@@ -3436,6 +3444,8 @@ class _HarnessEngineService extends EngineService {
     required EngineAnimatedPropertyDomain domain,
     required int slotIndex,
     required int componentIndex,
+    int? effectInstanceId,
+    String effectParameterId = '',
     List<int>? frames,
     List<int>? timeUnits,
     required EngineAnimationInterpolationMode interpolation,
@@ -3498,6 +3508,8 @@ class _HarnessEngineService extends EngineService {
     required EngineAnimatedPropertyDomain domain,
     required int slotIndex,
     required int componentIndex,
+    int? effectInstanceId,
+    String effectParameterId = '',
     List<int>? frames,
     List<int>? timeUnits,
     required EngineAnimationTangentMode inTangentMode,

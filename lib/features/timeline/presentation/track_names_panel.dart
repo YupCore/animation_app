@@ -1139,6 +1139,19 @@ MenuButton _newLayerMenuButton(WidgetRef ref, {required bool enabled}) {
             : null,
         child: const Text('Adjustment Layer'),
       ),
+      MenuButton(
+        enabled: enabled,
+        onPressed: enabled
+            ? (context) {
+                unawaited(
+                  ref
+                      .read(timelinePanelControllerProvider.notifier)
+                      .createSolidLayerAndOpenSettings(),
+                );
+              }
+            : null,
+        child: const Text('Solid Layer'),
+      ),
     ],
     child: const Text('New Layer'),
   );
@@ -1730,6 +1743,15 @@ class _TimelineLayerTableRowState
           onPressed: (context) => _startInlineRename(),
           child: const Text('Rename'),
         ),
+        if (widget.layer.kind == EngineLayerKind.solid)
+          MenuButton(
+            onPressed: (context) {
+              ref
+                  .read(timelinePanelControllerProvider.notifier)
+                  .openSolidLayerSettingsForExisting(widget.layer.id);
+            },
+            child: const Text('Solid Color…'),
+          ),
         MenuButton(
           enabled: ref.watch(
             timelinePanelControllerProvider.select(

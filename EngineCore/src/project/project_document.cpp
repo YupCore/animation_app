@@ -1498,6 +1498,36 @@ bool set_layer_blend_mode(ProjectDocument &document,
   return true;
 }
 
+bool set_layer_solid_color(ProjectDocument &document,
+                           std::uint32_t composition_id,
+                           std::uint32_t layer_id,
+                           std::array<float, 4> rgba) {
+  if (layer_id == 0u) {
+    return false;
+  }
+  for (float component : rgba) {
+    if (!std::isfinite(component)) {
+      return false;
+    }
+  }
+  Composition *composition = find_composition_by_id(document, composition_id);
+  if (!composition) {
+    return false;
+  }
+  Layer *layer = find_layer_by_id(*composition, layer_id);
+  if (!layer || !is_solid_layer(*layer)) {
+    return false;
+  }
+  if (layer->solid_rgba == rgba) {
+    return true;
+  }
+  layer->solid_rgba = rgba;
+  ++layer->content_revision;
+  ++layer->render_revision;
+  ++composition->render_revision;
+  return true;
+}
+
 bool set_audio_layer_properties(ProjectDocument &document,
                                 std::uint32_t composition_id,
                                 std::uint32_t layer_id, float gain, float pan,
@@ -2120,6 +2150,46 @@ Layer *create_adjustment_layer(ProjectDocument &document,
   layer.kind = LayerKind::Adjustment;
   layer.visible = true;
   layer.opacity = 1.0f;
+  layer.frame_range.start_frame = 0;
+  layer.frame_range.end_frame_exclusive =
+      static_cast<std::int64_t>(composition->duration_frames);
+  layer.transform.anchor = {static_cast<float>(composition->width) * 0.5f,
+                            static_cast<float>(composition->height) * 0.5f};
+  layer.render_revision = 1u;
+  layer.transform_revision = 1u;
+  layer.content_revision = 1u;
+
+  composition->layers.push_back(layer);
+  composition->active_layer_id = layer_id;
+  ++composition->render_revision;
+  ++composition->structure_revision;
+  return &composition->layers.back();
+}
+
+Layer *create_solid_layer(ProjectDocument &document,
+                          std::uint32_t composition_id,
+                          std::array<float, 4> rgba,
+                          std::uint32_t label_slot,
+                          const std::string &name) {
+  Composition *composition = find_composition_by_id(document, composition_id);
+  if (!composition || label_slot > 16u) {
+    return nullptr;
+  }
+  for (float component : rgba) {
+    if (!std::isfinite(component)) {
+      return nullptr;
+    }
+  }
+
+  const std::uint32_t layer_id = next_layer_id(*composition);
+  Layer layer;
+  layer.id = layer_id;
+  layer.name = name.empty() ? "Solid " + std::to_string(layer_id) : name;
+  layer.label_slot = label_slot;
+  layer.kind = LayerKind::Solid;
+  layer.visible = true;
+  layer.opacity = 1.0f;
+  layer.solid_rgba = rgba;
   layer.frame_range.start_frame = 0;
   layer.frame_range.end_frame_exclusive =
       static_cast<std::int64_t>(composition->duration_frames);

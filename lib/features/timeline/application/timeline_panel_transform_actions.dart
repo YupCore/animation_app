@@ -386,6 +386,7 @@ extension TimelinePanelTransformActions on TimelinePanelController {
       startFrame: startFrame,
       endFrameExclusive: endFrameExclusive,
       durationFrames: state.durationFrames,
+      maxLayerDurationFrames: timelineLayerMaxDurationFrames(layer),
       exposures: rasterTimeline?.exposures ?? const [],
     );
     final boundedStart = boundedRange.startFrame;

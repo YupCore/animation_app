@@ -1215,6 +1215,47 @@ bool RendererProjectSession::createAdjustmentLayer(
   return true;
 }
 
+bool RendererProjectSession::createSolidLayer(
+    Renderer &renderer, std::uint32_t composition_id,
+    std::array<float, 4> rgba, std::uint32_t label_slot,
+    const std::string &name, std::uint32_t *out_layer_id) {
+  if (!m_hasActiveProject || !out_layer_id) {
+    return false;
+  }
+  for (float component : rgba) {
+    if (!std::isfinite(component)) {
+      return false;
+    }
+  }
+  Layer *layer = AnimationAPP::create_solid_layer(
+      m_projectDocument, composition_id, rgba, label_slot, name);
+  if (!layer) {
+    return false;
+  }
+  *out_layer_id = layer->id;
+  renderer.requestCompositionRender();
+  return true;
+}
+
+bool RendererProjectSession::setLayerSolidColor(
+    Renderer &renderer, std::uint32_t composition_id,
+    std::uint32_t layer_id, std::array<float, 4> rgba) {
+  if (!m_hasActiveProject) {
+    return false;
+  }
+  const std::uint64_t before_revision =
+      composition_render_revision(m_projectDocument, composition_id);
+  if (!AnimationAPP::set_layer_solid_color(m_projectDocument, composition_id,
+                                            layer_id, rgba)) {
+    return false;
+  }
+  if (composition_render_changed(m_projectDocument, composition_id,
+                                 before_revision)) {
+    renderer.requestCompositionRender();
+  }
+  return true;
+}
+
 bool RendererProjectSession::importMediaFile(
     std::uint32_t composition_id, const std::string &path,
     std::vector<ImportedMediaSource> *out_sources) {
