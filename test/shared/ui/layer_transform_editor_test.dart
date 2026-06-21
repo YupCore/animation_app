@@ -105,14 +105,13 @@ void main() {
       ),
     );
 
-    final positionKeyframe = tester.widget<Visibility>(
+    expect(
       find.byKey(const ValueKey('test-keyframe-position')),
+      findsNothing,
     );
-    final scaleKeyframe = tester.widget<Visibility>(
+    expect(
       find.byKey(const ValueKey('test-keyframe-scale')),
+      findsOneWidget,
     );
-
-    expect(positionKeyframe.visible, isFalse);
-    expect(scaleKeyframe.visible, isTrue);
   });
 }

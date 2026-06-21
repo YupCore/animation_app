@@ -12,6 +12,7 @@ import 'package:animation_app/shared/engine/engine_timeline_snapshot.dart';
 import 'package:animation_app/features/viewport/application/viewport_panel_controller.dart';
 import 'package:animation_app/shared/engine/engine_project_snapshot.dart';
 import 'package:animation_app/shared/engine/engine_composition_settings.dart';
+import 'package:animation_app/shared/engine/engine_effect_package.dart';
 import 'package:animation_app/shared/engine/engine_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -806,6 +807,10 @@ class _FakeEngineService extends EngineService {
       layers: const <EngineLayerSnapshot>[],
     );
   }
+
+  @override
+  Future<List<EngineEffectPackageInfo>> getEffectPackageList() async =>
+      <EngineEffectPackageInfo>[];
 
   @override
   Future<EngineCompositionTimelineSnapshot> getCompositionTimeline(

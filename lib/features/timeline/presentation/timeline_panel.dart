@@ -4,7 +4,6 @@ import 'package:animation_app/features/timeline/application/timeline_panel_contr
 import 'package:animation_app/features/timeline/domain/timeline_panel_state.dart';
 import 'package:animation_app/features/timeline/domain/timeline_zoom_geometry.dart';
 import 'package:animation_app/features/timeline/presentation/precompose_dialog.dart';
-import 'package:animation_app/features/timeline/presentation/solid_layer_settings_dialog.dart';
 import 'package:animation_app/features/timeline/presentation/timeline_area.dart';
 import 'package:animation_app/features/timeline/presentation/timeline_area/timeline_graph_panels.dart';
 import 'package:animation_app/features/timeline/presentation/timeline_area/timeline_graph_viewport_controller.dart';
@@ -195,7 +194,6 @@ class _TimelinePanelState extends ConsumerState<TimelinePanel> {
               const _TimelineRowsBootstrap(),
               _TimelineErrorBanner(leftOffset: _trackNamesWidth),
               const TimelinePrecomposeDialogHost(),
-              const SolidLayerSettingsDialogHost(),
             ],
           ),
         );

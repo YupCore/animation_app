@@ -6,6 +6,7 @@ import 'package:animation_app/features/editor_shell/presentation/project_window.
 import 'package:animation_app/features/editor_shell/presentation/top_panel.dart';
 import 'package:animation_app/features/export/presentation/composition_export_window.dart';
 import 'package:animation_app/features/timeline/presentation/onion_skin_settings_window.dart';
+import 'package:animation_app/features/timeline/presentation/solid_layer_settings_dialog.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 class MainWindow extends StatelessWidget {
@@ -29,6 +30,7 @@ class MainWindow extends StatelessWidget {
                       const EditorPreferencesWindowHost(),
                       const TimelineOnionSkinSettingsWindowHost(),
                       const CompositionExportWindowHost(),
+                      const SolidLayerSettingsDialogHost(),
                     ],
                   ),
                 ),
