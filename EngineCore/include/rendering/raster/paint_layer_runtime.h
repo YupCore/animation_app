@@ -164,6 +164,27 @@ public:
     int getHeight() const { return m_height; }
     int getLayerWidth() const { return m_workspaceWindow.layerWidth() > 0 ? m_workspaceWindow.layerWidth() : m_width; }
     int getLayerHeight() const { return m_workspaceWindow.layerHeight() > 0 ? m_workspaceWindow.layerHeight() : m_height; }
+
+    /**
+     * @brief One-shot bucket fill on the active raster layer.
+     *
+     * Reads the clean surface, runs a CPU scanline flood fill anchored at
+     * `seed_x` / `seed_y` (top-left pixel coords), writes the new pixels
+     * back, and records a brush-stroke undo entry so the existing
+     * `finalizeCommittedBrushStroke` path treats this click as one
+     * undoable stroke.
+     *
+     * @param seed_x Top-left X of the click.
+     * @param seed_y Top-left Y of the click.
+     * @param tolerance 0.0 = exact match, 1.0 = match anything.
+     * @param contiguous true = 4-connected region; false = global replace.
+     * @return true on success (even if no pixels matched the seed).
+     */
+    bool floodFill(
+        int seed_x,
+        int seed_y,
+        float tolerance,
+        bool contiguous);
     int getWorkspaceWidth() const { return m_workspaceWindow.targetWidth(); }
     int getWorkspaceHeight() const { return m_workspaceWindow.targetHeight(); }
     RasterIntRect getWorkspaceRect() const { return m_workspaceWindow.workspaceRect(); }

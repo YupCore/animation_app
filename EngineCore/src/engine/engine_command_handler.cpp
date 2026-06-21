@@ -110,6 +110,7 @@ struct EngineDefaultsCommandPayloadV1 {
     AnimationAPP::BrushSettings smudge_tool;
     AnimationAPP::BrushSettings blur_tool;
     AnimationAPP::BrushSettings liquify_tool;
+    AnimationAPP::BrushSettings fill_tool;
 
     template <typename Archive, typename Self>
     static void serialize(Archive& archive, Self& self) {
@@ -120,7 +121,8 @@ struct EngineDefaultsCommandPayloadV1 {
                 self.exposure,
                 self.smudge_tool,
                 self.blur_tool,
-                self.liquify_tool);
+                self.liquify_tool,
+                self.fill_tool);
     }
 };
 
@@ -781,6 +783,7 @@ EngineDefaultsCommandPayloadV1 MakeEngineDefaultsCommandPayloadV1() {
     payload.smudge_tool = AnimationAPP::make_smudge_tool_brush_settings();
     payload.blur_tool = AnimationAPP::make_blur_tool_brush_settings();
     payload.liquify_tool = AnimationAPP::make_liquify_tool_brush_settings();
+    payload.fill_tool = AnimationAPP::make_fill_tool_brush_settings();
     return payload;
 }
 

@@ -62,6 +62,13 @@ class EditorToolCoordinator {
       return;
     }
 
+    if (tool == ToolId.paintBucket) {
+      await _ref
+          .read(rightPanelBrushControllerProvider.notifier)
+          .activateFillTool();
+      return;
+    }
+
     if (tool == ToolId.brush) {
       await _ref
           .read(rightPanelBrushControllerProvider.notifier)

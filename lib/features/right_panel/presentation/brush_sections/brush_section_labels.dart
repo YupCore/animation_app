@@ -14,6 +14,8 @@ String brushTypeName(BrushType value) {
       return 'Eraser';
     case BrushType.liquify:
       return 'Liquify';
+    case BrushType.fill:
+      return 'Fill';
   }
 }
 

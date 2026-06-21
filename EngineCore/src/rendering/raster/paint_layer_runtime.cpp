@@ -3,6 +3,7 @@
 #include <limits>
 #include <utility>
 #include <gtc/matrix_transform.hpp>
+#include <gtc/packing.hpp>
 #include <gtc/type_ptr.hpp>
 #include <cstdlib>
 #include <cstring>
@@ -22,6 +23,7 @@
 #include "common/constants.h"
 #include "rendering/raster/paint_layer_pixel_io.h"
 #include "brush_engine/stamp_extents.h"
+#include "rendering/raster/bucket_fill.h"
 
 namespace AnimationAPP {
 
@@ -1719,6 +1721,133 @@ namespace AnimationAPP {
 #ifdef PLATFORM_ANDROID
         backup();
 #endif
+    }
+
+    bool PaintLayerRuntime::floodFill(
+        int seed_x,
+        int seed_y,
+        float tolerance,
+        bool contiguous)
+    {
+        if (!isValid()) {
+            return false;
+        }
+        if (usesBoundedWorkspace()) {
+            // Bucket fill always operates on the full layer; bounded
+            // workspaces are stroke-scoped and don't make sense for fill.
+            return false;
+        }
+        const int layer_w = getLayerWidth();
+        const int layer_h = getLayerHeight();
+        if (layer_w <= 0 || layer_h <= 0) {
+            return false;
+        }
+        if (seed_x < 0 || seed_x >= layer_w ||
+            seed_y < 0 || seed_y >= layer_h) {
+            return false;
+        }
+
+        // Snapshot the current clean surface into CPU memory.
+        std::vector<std::uint16_t> pixels;
+        if (!exportLinearRgba16(&pixels)) {
+            return false;
+        }
+
+        const BrushSettings& brush = getBrushSettings();
+        const float color_r = brush.color.x;
+        const float color_g = brush.color.y;
+        const float color_b = brush.color.z;
+        const float color_a = brush.color.w;
+        const std::uint16_t fill_r = glm::packHalf1x16(color_r);
+        const std::uint16_t fill_g = glm::packHalf1x16(color_g);
+        const std::uint16_t fill_b = glm::packHalf1x16(color_b);
+        const std::uint16_t fill_a = glm::packHalf1x16(color_a);
+
+        // Match threshold = (tolerance^2) * 4, applied to the sum of
+        // squared per-channel RGBA differences (each channel 0..1).
+        const float clamped_tolerance = std::clamp(tolerance, 0.0f, 1.0f);
+        const float tolerance_threshold = clamped_tolerance * clamped_tolerance * 4.0f;
+
+        const RasterIntRect changed_bounds = run_bucket_fill_scanline(
+            pixels,
+            layer_w,
+            layer_h,
+            seed_x,
+            seed_y,
+            tolerance_threshold,
+            contiguous,
+            fill_r,
+            fill_g,
+            fill_b,
+            fill_a);
+        if (raster_rect_empty(changed_bounds)) {
+            // Nothing matched the seed color; leave the layer untouched and
+            // skip the stroke commit so undo history is not polluted.
+            return true;
+        }
+
+        // Write the modified pixels back to both clean_source and
+        // work_dest so the live display already shows the fill.
+        if (!importLinearRgba16(
+                pixels.data(), layer_w, layer_h,
+                /*pixels_top_to_bottom=*/false)) {
+            return false;
+        }
+
+        m_lastDirtyRect = changed_bounds;
+
+        // Populate the brush stroke tile history so finalizeCommittedBrushStroke
+        // treats this click as a single undoable stroke. We need the canonical
+        // tiled runtime to exist for the before-framebuffer snapshot to be
+        // meaningful; if it doesn't exist yet, the first fill simply won't be
+        // undoable (subsequent fills will be, mirroring the brush pipeline
+        // behavior for the very first stroke on a fresh layer).
+        TiledRasterRuntime* canonical = m_workspaceWindow.canonicalRuntime();
+        if (!canonical || !canonical->isInitialized()) {
+            return true;
+        }
+
+        m_strokeTileHistory.beginStroke();
+        const std::vector<RasterTileCoord> tiles =
+            raster_tiles_for_rect(changed_bounds, layer_w, layer_h);
+        for (RasterTileCoord coord : tiles) {
+            if (!m_strokeTileHistory.recordBefore(coord)) {
+                ENGINE_LOG(
+                    "PaintLayerRuntime::floodFill - recordBefore failed for tile (%d,%d)",
+                    coord.x,
+                    coord.y);
+            }
+        }
+        // Update the canonical tiled runtime so the after-framebuffer
+        // snapshot reflects the post-fill state. The fill rect may not be
+        // tile-aligned, so copy the aligned rect that contains every
+        // affected tile.
+        const RasterIntRect aligned_bounds =
+            align_rect_to_tiles(changed_bounds, layer_w, layer_h);
+        if (!raster_rect_empty(aligned_bounds)) {
+            const Framebuffer* clean_source = m_paintTargets.clean_source;
+            if (clean_source && clean_source->isValid()) {
+                if (!canonical->copyFramebufferRectToTiles(
+                        *clean_source,
+                        aligned_bounds,
+                        aligned_bounds)) {
+                    ENGINE_LOG(
+                        "PaintLayerRuntime::floodFill - failed to copy fill rect to canonical tiles");
+                }
+            }
+        }
+        for (RasterTileCoord coord : tiles) {
+            if (!m_strokeTileHistory.recordAfter(coord)) {
+                ENGINE_LOG(
+                    "PaintLayerRuntime::floodFill - recordAfter failed for tile (%d,%d)",
+                    coord.x,
+                    coord.y);
+            }
+        }
+        if (!m_strokeTileHistory.finalize()) {
+            ENGINE_LOG("PaintLayerRuntime::floodFill - stroke tile history finalize failed");
+        }
+        return true;
     }
 
     void PaintLayerRuntime::onResourcesRecreated()

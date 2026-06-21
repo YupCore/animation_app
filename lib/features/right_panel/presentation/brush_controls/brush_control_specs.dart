@@ -71,6 +71,9 @@ class BrushControlSpecs {
     'liquify.strength.baseValue': NumericFieldSpec(min: 0, max: 1),
     'liquify.radius.baseValue': NumericFieldSpec(min: 0, max: 1),
 
+    // Fill
+    'fill.tolerance': NumericFieldSpec(min: 0, max: 1),
+
     // Fade
     'sizeFade.start': NumericFieldSpec(min: 0.01, max: 2),
     'sizeFade.end': NumericFieldSpec(min: 0.01, max: 2),

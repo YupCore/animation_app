@@ -42,7 +42,7 @@ final class ViewportPanelControllerProvider
 }
 
 String _$viewportPanelControllerHash() =>
-    r'b2bc6fc4be50b1954598e95e2f4180a465a918ca';
+    r'6eb2827cae72a47e10b1faa2f95e0546eabec9d5';
 
 abstract class _$ViewportPanelController extends $Notifier<ViewportPanelState> {
   ViewportPanelState build();

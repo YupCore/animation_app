@@ -40,6 +40,7 @@ BrushSettings make_default_brush_settings();
 BrushSettings make_smudge_tool_brush_settings();
 BrushSettings make_blur_tool_brush_settings();
 BrushSettings make_liquify_tool_brush_settings();
+BrushSettings make_fill_tool_brush_settings();
 void ensure_default_brush_presets_in_preferences();
 
 std::vector<std::string> list_brush_presets_in_preferences();

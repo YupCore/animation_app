@@ -4,7 +4,8 @@ enum BrushType {
   smudge(2),
   blur(3),
   eraser(4),
-  liquify(5);
+  liquify(5),
+  fill(6);
 
   const BrushType(this.value);
   final int value;

@@ -44,7 +44,7 @@ final class CompositionExportControllerProvider
 }
 
 String _$compositionExportControllerHash() =>
-    r'd82934080e8a0d11b8b7410d23078bc01917c979';
+    r'd7b95e9f7f750bda55a306db5acfce08684c12c8';
 
 abstract class _$CompositionExportController
     extends $Notifier<CompositionExportState> {

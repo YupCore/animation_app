@@ -23,6 +23,7 @@ enum class BrushType {
   Blur,     // Canvas-sampling local blur brush
   Eraser,   // Alpha-removing coverage brush
   Liquify,  // Canvas-sampling liquify deformation brush
+  Fill,     // One-shot bucket fill on pointer down (no stroke pipeline)
 };
 
 enum class BrushTipColorMode : int {
@@ -417,6 +418,40 @@ struct LiquifySettings {
 };
 
 /**
+ * @brief Bucket fill settings for one-shot click-to-fill pointer behavior.
+ *
+ * `Fill` is not a stroke. Pointer DOWN triggers a single flood-fill on the
+ * active raster layer; MOVE/UP/CANCEL are ignored. The matched region is
+ * replaced with `BrushSettings.color`.
+ */
+struct FillSettings {
+  friend zpp::serializer::access;
+
+  // 0.0 = exact RGBA match, 1.0 = match anything. Compared as
+  // sum of squared per-channel differences against tolerance*4.
+  float tolerance = 0.0f;
+  // true = 4-connected region under the seed pixel; false = replace every
+  // matching pixel on the layer.
+  bool contiguous = true;
+
+  FillSettings() = default;
+
+  bool isDefault() const {
+    return std::abs(tolerance) < 0.001f && contiguous;
+  }
+
+  template <typename Archive, typename Self>
+  static void serialize(Archive& archive, Self& self) {
+    archive(self.tolerance);
+    std::uint8_t contiguous = self.contiguous ? 1u : 0u;
+    archive(contiguous);
+    if constexpr (!std::is_const_v<std::remove_reference_t<Self>>) {
+      self.contiguous = contiguous != 0u;
+    }
+  }
+};
+
+/**
  * @brief Airbrush settings for time-based accumulation (Krita-style)
  */
 struct AirbrushSettings {
@@ -743,6 +778,9 @@ struct BrushSettings {
   FadeSettings sizeFade;
   FadeSettings opacityFade;
 
+  // === Fill (bucket tool) ===
+  FillSettings fill;
+
   BrushSettings()
       : name("Default Brush"), blendMode(BlendMode::Normal),
         type(BrushType::Standard), textureScale(1.0f),
@@ -825,7 +863,8 @@ struct BrushSettings {
         self.blur,
         self.liquify,
         self.airbrush,
-        self.precision);
+        self.precision,
+        self.fill);
 
     std::array<float, 4> color_values = {
         self.color.x,

@@ -7,6 +7,7 @@ enum ToolPropertiesKind {
   blur,
   liquify,
   eraser,
+  fill,
   transform,
   generic,
 }
@@ -25,6 +26,8 @@ ToolPropertiesKind resolveToolPropertiesKind(ToolId tool) {
       return ToolPropertiesKind.liquify;
     case ToolId.eraser:
       return ToolPropertiesKind.eraser;
+    case ToolId.paintBucket:
+      return ToolPropertiesKind.fill;
     case ToolId.transform:
       return ToolPropertiesKind.transform;
     default:

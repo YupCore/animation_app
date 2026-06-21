@@ -58,6 +58,7 @@ class BrushSettings {
     this.smoothing = 0.0,
     this.sizeFade = const FadeSettings(),
     this.opacityFade = const FadeSettings(),
+    this.fill = const FillSettings(),
   });
 
   final String name;
@@ -106,6 +107,7 @@ class BrushSettings {
   final double smoothing;
   final FadeSettings sizeFade;
   final FadeSettings opacityFade;
+  final FillSettings fill;
 
   BrushSettings copyWith({
     String? name,
@@ -154,6 +156,7 @@ class BrushSettings {
     double? smoothing,
     FadeSettings? sizeFade,
     FadeSettings? opacityFade,
+    FillSettings? fill,
   }) {
     return BrushSettings(
       name: name ?? this.name,
@@ -203,6 +206,7 @@ class BrushSettings {
       smoothing: smoothing ?? this.smoothing,
       sizeFade: sizeFade ?? this.sizeFade,
       opacityFade: opacityFade ?? this.opacityFade,
+      fill: fill ?? this.fill,
     );
   }
 
@@ -253,6 +257,7 @@ class BrushSettings {
     BrushSettingsBridgeKeys.smoothing: smoothing,
     BrushSettingsBridgeKeys.sizeFade: sizeFade.toMap(),
     BrushSettingsBridgeKeys.opacityFade: opacityFade.toMap(),
+    BrushSettingsBridgeKeys.fill: fill.toMap(),
   };
 
   void writeTo(BinaryWriter writer) {
@@ -302,6 +307,7 @@ class BrushSettings {
     writer.writeF32(smoothing);
     sizeFade.writeTo(writer);
     opacityFade.writeTo(writer);
+    fill.writeTo(writer);
   }
 
   factory BrushSettings.readFrom(BinaryReader reader) {
@@ -352,6 +358,7 @@ class BrushSettings {
       smoothing: reader.readF32(),
       sizeFade: FadeSettings.readFrom(reader),
       opacityFade: FadeSettings.readFrom(reader),
+      fill: FillSettings.readFrom(reader),
     );
     return settings;
   }
@@ -542,6 +549,7 @@ class BrushSettings {
       opacityFade: FadeSettings.fromDynamic(
         source[BrushSettingsBridgeKeys.opacityFade],
       ),
+      fill: FillSettings.fromDynamic(source[BrushSettingsBridgeKeys.fill]),
     );
   }
 

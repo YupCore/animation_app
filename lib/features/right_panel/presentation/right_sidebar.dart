@@ -2,6 +2,7 @@ import 'package:animation_app/features/right_panel/application/right_panel_brush
 import 'package:animation_app/features/right_panel/domain/tool_properties_kind.dart';
 import 'package:animation_app/features/right_panel/presentation/blur_tool_properties_panel.dart';
 import 'package:animation_app/features/right_panel/presentation/brush_properties_panel.dart';
+import 'package:animation_app/features/right_panel/presentation/fill_tool_properties_panel.dart';
 import 'package:animation_app/features/right_panel/presentation/liquify_tool_properties_panel.dart';
 import 'package:animation_app/features/right_panel/presentation/smudge_tool_properties_panel.dart';
 import 'package:animation_app/features/right_panel/presentation/transform_tool_properties_panel.dart';
@@ -89,6 +90,9 @@ class _ToolPropertiesContent extends ConsumerWidget {
     }
     if (kind == ToolPropertiesKind.eraser) {
       return const BrushPropertiesPanel();
+    }
+    if (kind == ToolPropertiesKind.fill) {
+      return const FillToolPropertiesPanel();
     }
     if (kind == ToolPropertiesKind.transform) {
       return const TransformToolPropertiesPanel();

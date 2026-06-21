@@ -145,6 +145,18 @@ BrushSettings make_liquify_tool_brush_settings() {
     return settings;
 }
 
+BrushSettings make_fill_tool_brush_settings() {
+    BrushSettings settings;
+    settings.name = "Fill";
+    settings.type = BrushType::Fill;
+    settings.opacity = ParameterSettings(1.0f, InputSource::Constant);
+    settings.flow = ParameterSettings(1.0f, InputSource::Constant);
+    settings.fill.tolerance = 0.0f;
+    settings.fill.contiguous = true;
+    settings.color = glm::vec4(0.0f, 0.0f, 0.0f, 1.0f);
+    return settings;
+}
+
 void ensure_default_brush_presets_in_preferences() {
     static std::once_flag once;
     std::call_once(once, [] {
@@ -352,6 +364,7 @@ void ensure_default_brush_presets_in_preferences() {
         write_preset_to_preferences("Smudge", make_smudge_tool_brush_settings(), true);
         write_preset_to_preferences("Blur", make_blur_tool_brush_settings(), true);
         write_preset_to_preferences("Liquify", make_liquify_tool_brush_settings(), true);
+        write_preset_to_preferences("Fill", make_fill_tool_brush_settings(), true);
     });
 }
 

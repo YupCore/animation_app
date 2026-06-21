@@ -10,7 +10,7 @@ class access;
 
 namespace AnimationAPP::EngineDefaults {
 
-inline constexpr std::uint32_t kContractVersion = 2u;
+inline constexpr std::uint32_t kContractVersion = 3u;
 
 struct CompositionDefaults {
   friend zpp::serializer::access;

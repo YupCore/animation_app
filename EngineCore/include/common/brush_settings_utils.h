@@ -21,6 +21,9 @@ inline bool brush_samples_layer_color(const BrushSettings& settings) {
            (!uses_source_image_tip_color(settings) && !settings.colorMix.isDefault());
 }
 
+// Fill is a one-shot click operation; it never enters the stroke pipeline
+// and never samples layer color, so guard all stroke-specific paths against it.
+
 inline bool brush_samples_canvas_color(const BrushSettings& settings) {
     return brush_samples_layer_color(settings);
 }

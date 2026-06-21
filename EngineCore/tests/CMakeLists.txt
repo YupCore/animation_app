@@ -34,6 +34,7 @@ set(ENGINE_CORE_SUPPORT_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/../src/brush_engine/stamp_extents.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../src/brush_engine/stamp_packing.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../src/brush_engine/stroke_pipeline.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../src/rendering/raster/bucket_fill.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../src/engine/engine_api_validation.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../src/engine/media_batch_abi.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../src/gpu/dxgi_factory.cpp

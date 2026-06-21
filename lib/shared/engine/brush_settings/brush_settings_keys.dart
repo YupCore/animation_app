@@ -80,6 +80,13 @@ class BlurKeys {
   static const radius = 'radius';
 }
 
+class FillKeys {
+  const FillKeys._();
+
+  static const tolerance = 'tolerance';
+  static const contiguous = 'contiguous';
+}
+
 class AirbrushKeys {
   const AirbrushKeys._();
 

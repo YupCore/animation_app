@@ -66,6 +66,33 @@ PaintEditSessionResult PaintEditSession::handlePointer(
             m_penPressure = m_smoothPressure;
         }
         if (!m_isDrawing) {
+            // Bucket fill is a one-shot click; do not start a stroke. The
+            // flood fill is its own undoable commit so the existing
+            // finalize path in renderer_brush_input still fires.
+            if (runtime.getBrushSettings().type == BrushType::Fill) {
+                const BrushSettings& fill_settings = runtime.getBrushSettings();
+                const int seed_x = static_cast<int>(std::floor(layer_x));
+                const int seed_y = static_cast<int>(std::floor(layer_y));
+                const bool flood_ok = runtime.floodFill(
+                    seed_x,
+                    seed_y,
+                    fill_settings.fill.tolerance,
+                    fill_settings.fill.contiguous);
+                if (render_debug_enabled()) {
+                    ENGINE_LOG(
+                        "[render.debug] PaintEditSession::pointer bucket fill seed=(%d,%d) tolerance=%.3f contiguous=%d ok=%d",
+                        seed_x,
+                        seed_y,
+                        fill_settings.fill.tolerance,
+                        fill_settings.fill.contiguous ? 1 : 0,
+                        flood_ok ? 1 : 0);
+                }
+                if (flood_ok) {
+                    result.frame_dirty = true;
+                    result.stroke_committed = true;
+                }
+                break;
+            }
             runtime.beginStroke(StrokePoint(
                 glm::vec2(layer_x, layer_y),
                 m_penPressure,

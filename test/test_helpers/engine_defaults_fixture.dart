@@ -69,11 +69,19 @@ const EngineDefaults defaultEngineDefaultsFixture = EngineDefaults(
     ),
     color: BrushColor(r: 0.0, g: 0.0, b: 0.0, a: 0.0),
   ),
+  fillToolSettings: BrushSettings(
+    name: 'Fill',
+    type: BrushType.fill,
+    opacity: ParameterSettings(baseValue: 1.0),
+    flow: ParameterSettings(baseValue: 1.0),
+    fill: const FillSettings(tolerance: 0.0, contiguous: true),
+    color: BrushColor(r: 0.0, g: 0.0, b: 0.0, a: 1.0),
+  ),
 );
 
 Uint8List defaultEngineDefaultsFixturePayload() {
   final writer = BinaryWriter()
-    ..writeU32(2)
+    ..writeU32(3)
     ..writeU32(defaultEngineDefaultsFixture.newProjectComposition.width)
     ..writeU32(defaultEngineDefaultsFixture.newProjectComposition.height)
     ..writeU32(defaultEngineDefaultsFixture.newProjectComposition.fpsNumerator)
@@ -117,6 +125,7 @@ Uint8List defaultEngineDefaultsFixturePayload() {
   defaultEngineDefaultsFixture.smudgeToolSettings.writeTo(writer);
   defaultEngineDefaultsFixture.blurToolSettings.writeTo(writer);
   defaultEngineDefaultsFixture.liquifyToolSettings.writeTo(writer);
+  defaultEngineDefaultsFixture.fillToolSettings.writeTo(writer);
   return writer.toBytes();
 }
 

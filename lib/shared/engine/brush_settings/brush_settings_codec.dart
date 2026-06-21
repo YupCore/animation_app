@@ -50,6 +50,7 @@ class BrushSettingsBridgeKeys {
   static const smoothing = 'smoothing';
   static const sizeFade = 'size_fade';
   static const opacityFade = 'opacity_fade';
+  static const fill = 'fill';
 }
 
 double readDouble(Map<Object?, Object?> map, Object key, double fallback) {

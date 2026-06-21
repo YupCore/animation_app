@@ -514,6 +514,53 @@ class BlurSettings {
   }
 }
 
+/// Bucket fill tool settings. Matches the C++ `FillSettings` in
+/// `EngineCore/include/brush_engine/brush.h`.
+class FillSettings {
+  const FillSettings({
+    this.tolerance = 0.0,
+    this.contiguous = true,
+  });
+
+  final double tolerance;
+  final bool contiguous;
+
+  FillSettings copyWith({
+    double? tolerance,
+    bool? contiguous,
+  }) {
+    return FillSettings(
+      tolerance: tolerance ?? this.tolerance,
+      contiguous: contiguous ?? this.contiguous,
+    );
+  }
+
+  Map<String, Object> toMap() => {
+    FillKeys.tolerance: tolerance,
+    FillKeys.contiguous: contiguous,
+  };
+
+  void writeTo(BinaryWriter writer) {
+    writer.writeF32(tolerance);
+    writer.writeBoolU8(contiguous);
+  }
+
+  factory FillSettings.readFrom(BinaryReader reader) {
+    return FillSettings(
+      tolerance: reader.readF32(),
+      contiguous: reader.readBoolU8(),
+    );
+  }
+
+  factory FillSettings.fromDynamic(Object? value) {
+    final map = asBrushMap(value);
+    return FillSettings(
+      tolerance: readDouble(map, FillKeys.tolerance, 0.0),
+      contiguous: readBool(map, FillKeys.contiguous, true),
+    );
+  }
+}
+
 class AirbrushSettings {
   const AirbrushSettings({
     this.enabled = false,
