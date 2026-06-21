@@ -1,0 +1,91 @@
+{
+  "schemaVersion": 1,
+  "id": "app.effects.jiggle_border",
+  "version": "1.0.0",
+  "name": "Jiggle Border",
+  "description": "Makes layer outlines and edges jiggle/wobble with animated noise. Great for lineart and simple art styles that need lively motion.",
+  "category": "distortion",
+  "tags": ["jiggle", "wobble", "edge", "outline", "lineart", "animate", "distort"],
+  "thumbnail": "assets/thumb.webp",
+  "boundsExpansionPx": 16,
+  "timeDependent": true,
+  "parameterGroups": [
+    {
+      "label": "Jiggle",
+      "parameters": [
+        {
+          "id": "amount",
+          "type": "percent",
+          "label": "Amount",
+          "default": 0.3,
+          "min": 0.0,
+          "max": 1.0,
+          "step": 0.01
+        },
+        {
+          "id": "speed",
+          "type": "float",
+          "label": "Speed",
+          "default": 1.0,
+          "min": 0.0,
+          "max": 5.0,
+          "step": 0.1
+        },
+        {
+          "id": "scale",
+          "type": "float",
+          "label": "Scale",
+          "default": 2.0,
+          "min": 0.5,
+          "max": 10.0,
+          "step": 0.1
+        }
+      ]
+    },
+    {
+      "label": "Edge",
+      "parameters": [
+        {
+          "id": "sensitivity",
+          "type": "percent",
+          "label": "Sensitivity",
+          "default": 0.05,
+          "min": 0.0,
+          "max": 0.5,
+          "step": 0.005
+        },
+        {
+          "id": "edgeMode",
+          "type": "enum",
+          "label": "Edge Mode",
+          "default": "alpha",
+          "choices": [
+            { "label": "Alpha Edge", "value": "alpha" },
+            { "label": "Luminance Edge", "value": "luminance" },
+            { "label": "Both", "value": "both" }
+          ],
+          "animatable": false
+        }
+      ]
+    }
+  ],
+  "programs": {
+    "main": {
+      "fragment": "shaders/main.frag.glsl"
+    }
+  },
+  "implementation": {
+    "operations": [
+      {
+        "id": "main",
+        "op": "draw",
+        "program": "main",
+        "samples": {
+          "source": "input"
+        },
+        "output": "output",
+        "clear": "transparent"
+      }
+    ]
+  }
+}
