@@ -200,6 +200,9 @@ public:
     }
     void clearCommittedStrokeTileChanges() { m_strokeTileHistory.clearCommitted(); }
     std::vector<PaintStrokeTileChange> consumeCommittedStrokeTileChanges();
+    void returnStrokeTileFbos(std::vector<PaintStrokeTileChange>& changes) {
+        m_strokeTileHistory.returnFbos(changes);
+    }
     const BrushSettings& getBrushSettings() const { return m_brushToolState->settings(); }
     BrushToolState* boundBrushToolState() const { return m_brushToolState; }
     glm::vec2 getLastPointPos() const {

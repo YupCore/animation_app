@@ -2,7 +2,9 @@
 
 #include "brush_engine/stamp_extents.h"
 #include "common/brush_settings_utils.h"
+#include "common/log.h"
 #include "gpu/gl_helpers.h"
+#include "rendering/render_debug.h"
 #include "rendering/raster/stroke_tile_history.h"
 
 #include <cmath>
@@ -51,10 +53,27 @@ bool PaintWorkspaceWindow::ensureForWriteRect(
     if (raster_rect_empty(workspace_rect)) {
         return false;
     }
-    if (m_targets &&
+    const bool existing_workspace_can_carry =
+        m_targets &&
         m_targets->clean_source &&
         m_targets->clean_source->isValid() &&
-        rect_contains(m_workspaceRect, workspace_rect)) {
+        rect_contains(m_workspaceRect, workspace_rect);
+        ENGINE_LOG(
+            "[brush.ws] PaintWorkspaceWindow::ensureForWriteRect write=(%d,%d %dx%d) workspace_rect=(%d,%d %dx%d) current_rect=(%d,%d %dx%d) contained=%d",
+            write_rect.x,
+            write_rect.y,
+            write_rect.width,
+            write_rect.height,
+            workspace_rect.x,
+            workspace_rect.y,
+            workspace_rect.width,
+            workspace_rect.height,
+            m_workspaceRect.x,
+            m_workspaceRect.y,
+            m_workspaceRect.width,
+            m_workspaceRect.height,
+            existing_workspace_can_carry ? 1 : 0);
+    if (existing_workspace_can_carry) {
         return true;
     }
     return rebuild(workspace_rect);
@@ -70,6 +89,18 @@ bool PaintWorkspaceWindow::rebuild(RasterIntRect workspace_rect) {
     if (raster_rect_empty(workspace_rect)) {
         return false;
     }
+        ENGINE_LOG(
+            "[brush.ws] PaintWorkspaceWindow::rebuild requested=(%d,%d %dx%d) previous_rect=(%d,%d %dx%d) previous_targets_size=%dx%d",
+            workspace_rect.x,
+            workspace_rect.y,
+            workspace_rect.width,
+            workspace_rect.height,
+            m_workspaceRect.x,
+            m_workspaceRect.y,
+            m_workspaceRect.width,
+            m_workspaceRect.height,
+            m_targets ? m_targets->width : 0,
+            m_targets ? m_targets->height : 0);
 
     m_targets->shutdown();
     if (!m_targets->initialize(workspace_rect.width, workspace_rect.height)) {
@@ -172,6 +203,18 @@ bool PaintWorkspaceWindow::refreshFromCanonical() {
     }
     if (raster_rect_empty(m_workspaceRect)) {
         return true;
+    }
+    if (m_targets &&
+        m_targets->clean_source &&
+        m_targets->clean_source->isValid() &&
+        m_targets->work_dest &&
+        m_targets->work_dest->isValid() &&
+        m_targets->width == m_workspaceRect.width &&
+        m_targets->height == m_workspaceRect.height) {
+        // Workspace targets already match the canonical window. Skip the
+        // full FBO teardown/recreate and just refresh the pixel data, so
+        // hydrate-on-pointer-event does not destroy 5 FBOs per event.
+        return copyCanonicalToWorkspace();
     }
     return rebuild(m_workspaceRect);
 }

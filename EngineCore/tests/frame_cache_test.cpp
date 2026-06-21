@@ -468,26 +468,20 @@ TEST_F(FrameCacheGlFixture, CompositionPreviewTierDoesNotStoreWhenGateOff) {
     EXPECT_EQ(cache.stats().current_bytes, 0u);
 }
 
-TEST_F(FrameCacheGlFixture, CompositionPreviewAdmissionRejectsCheapFirstRender) {
+TEST_F(FrameCacheGlFixture, CompositionPreviewSkipsFirstRequestRender) {
     AnimationAPP::FrameCache cache;
     ASSERT_TRUE(cache.initialize(make_cache_config(2u, 8u, 1024u)));
 
     const AnimationAPP::FrameCacheKey key = make_key(1u, 0, 10u, 20u, 30u);
     cache.beginFrameTick();
     EXPECT_EQ(cache.find(key), nullptr);
-    AnimationAPP::Framebuffer* target = cache.acquireWriteTarget(key, 8, 8);
-    ASSERT_NE(target, nullptr);
-    cache.markFilled(key, 500u, 16000u);
+    EXPECT_EQ(cache.acquireWriteTarget(key, 8, 8), nullptr);
 
     EXPECT_EQ(cache.stats().stores, 0u);
-    EXPECT_EQ(cache.stats().admission_attempts, 1u);
+    EXPECT_EQ(cache.stats().admission_attempts, 0u);
     EXPECT_EQ(cache.stats().admission_accepts, 0u);
-    EXPECT_EQ(cache.stats().admission_rejections, 1u);
+    EXPECT_EQ(cache.stats().admission_rejections, 0u);
     EXPECT_EQ(cache.stats().current_bytes, 0u);
-    EXPECT_FALSE(target->isValid());
-
-    cache.beginFrameTick();
-    EXPECT_EQ(cache.find(key), nullptr);
 }
 
 TEST_F(FrameCacheGlFixture, CompositionPreviewAdmissionAcceptsRepeatedStableRender) {
@@ -498,8 +492,7 @@ TEST_F(FrameCacheGlFixture, CompositionPreviewAdmissionAcceptsRepeatedStableRend
 
     cache.beginFrameTick();
     EXPECT_EQ(cache.find(key), nullptr);
-    ASSERT_NE(cache.acquireWriteTarget(key, 8, 8), nullptr);
-    cache.markFilled(key, 500u, 16000u);
+    EXPECT_EQ(cache.acquireWriteTarget(key, 8, 8), nullptr);
 
     cache.beginFrameTick();
     EXPECT_EQ(cache.find(key), nullptr);
@@ -507,9 +500,9 @@ TEST_F(FrameCacheGlFixture, CompositionPreviewAdmissionAcceptsRepeatedStableRend
     cache.markFilled(key, 500u, 16000u);
 
     EXPECT_EQ(cache.stats().stores, 1u);
-    EXPECT_EQ(cache.stats().admission_attempts, 2u);
+    EXPECT_EQ(cache.stats().admission_attempts, 1u);
     EXPECT_EQ(cache.stats().admission_accepts, 1u);
-    EXPECT_EQ(cache.stats().admission_rejections, 1u);
+    EXPECT_EQ(cache.stats().admission_rejections, 0u);
 
     cache.beginFrameTick();
     EXPECT_NE(cache.find(key), nullptr);

@@ -306,6 +306,23 @@ Framebuffer* FrameCache::acquireWriteTarget(
         return nullptr;
     }
 
+    // Skip the speculative cache render for the first request. `find()` already
+    // increments the history request count before this path runs, so a value of
+    // 1 means this is the first ever request for the key. The preview admission
+    // policy would reject that render anyway, so allocate the 8.3 MB cache FBO
+    // only after the key has been requested at least twice. That keeps a
+    // one-shot composition render (like the post-stroke frame) on the direct
+    // output path instead of rendering it twice.
+    const auto history_it = m_history.find(hash_frame_cache_key(key));
+    const std::uint64_t request_count =
+        history_it != m_history.end() && history_it->second.key == key
+            ? history_it->second.request_count
+            : 0u;
+    if (key.tier == FrameCacheTier::CompositionPreview &&
+        request_count <= 1u) {
+        return nullptr;
+    }
+
     FrameCacheEntry* selected = nullptr;
     bool selected_replaces_existing_valid = false;
 

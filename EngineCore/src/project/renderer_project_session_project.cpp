@@ -11,6 +11,7 @@
 #include "project/composition_time_mapping.h"
 #include "rendering/composition/layer_mask_source_resolver.h"
 #include "rendering/media/rgba_to_linear_pass.h"
+#include "rendering/render_debug.h"
 #include "rendering/render_target_desc.h"
 #include "rendering/renderer.h"
 #include "rendering/visual_transform.h"
@@ -795,6 +796,9 @@ bool RendererProjectSession::rebuildRuntimeViewForDocument(
 
 bool RendererProjectSession::finalizeCommittedBrushStroke(
     Renderer &renderer, PaintLayerRuntime &active_runtime) {
+    ENGINE_LOG(
+        "[brush.ws] RendererProjectSession::finalizeCommittedBrushStroke enter active_runtime=%p",
+        static_cast<void*>(&active_runtime));
   Composition *composition = find_composition_by_id(
       m_projectDocument, m_projectDocument.active_composition_id);
   if (!composition) {
@@ -840,9 +844,6 @@ bool RendererProjectSession::finalizeCommittedBrushStroke(
           raster->width,
           raster->height,
           changed_tiles)) {
-    return false;
-  }
-  if (!flushAndReleaseEditWorkspace(committed_drawing_id)) {
     return false;
   }
 

@@ -627,6 +627,7 @@ bool Renderer::routePointerToViewportOverlay(const EnginePointerEvent& event)
 
 bool Renderer::ensureActivePaintLayerRuntime()
 {
+    ENGINE_LOG("[brush.ws] Renderer::ensureActivePaintLayerRuntime enter");
     if (!m_projectSession.m_rasterLayerRuntimes.ensureActive(
             m_projectSession.m_projectDocument,
             nullptr)) {
@@ -637,6 +638,7 @@ bool Renderer::ensureActivePaintLayerRuntime()
 
 bool Renderer::ensureActivePaintLayerRuntimeForEdit()
 {
+        ENGINE_LOG("[brush.ws] Renderer::ensureActivePaintLayerRuntimeForEdit enter");
     if (!m_projectSession.m_hasActiveProject) {
         return false;
     }

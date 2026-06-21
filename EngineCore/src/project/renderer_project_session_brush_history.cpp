@@ -136,7 +136,18 @@ RendererUndoEntry *latest_pending_brush_entry(
 
 } // namespace
 
-void RendererProjectSession::clearUndoStore() { m_undoEntries.clear(); }
+void RendererProjectSession::clearUndoStore() {
+  for (auto &[_, entry] : m_undoEntries) {
+    if (entry.kind == NativeUndoEntryKind::BrushStroke && entry.stroke) {
+      RasterLayerRuntimeState *state =
+          m_rasterLayerRuntimes.findByDrawingId(entry.stroke->drawing_id);
+      if (state && state->paint_workspace) {
+        state->paint_workspace->returnStrokeTileFbos(entry.stroke->tiles);
+      }
+    }
+  }
+  m_undoEntries.clear();
+}
 
 bool RendererProjectSession::consumeBrushStrokeUndoSnapshot(
     std::vector<std::uint8_t> *out_snapshot) {
@@ -340,6 +351,13 @@ bool RendererProjectSession::releaseBrushStrokeUndoSnapshot(
   if (history_it != m_undoEntries.end() &&
       history_it->second.generation == generation &&
       history_it->second.kind == NativeUndoEntryKind::BrushStroke) {
+    if (history_it->second.stroke) {
+      RasterLayerRuntimeState *state =
+          m_rasterLayerRuntimes.findByDrawingId(history_it->second.stroke->drawing_id);
+      if (state && state->paint_workspace) {
+        state->paint_workspace->returnStrokeTileFbos(history_it->second.stroke->tiles);
+      }
+    }
     m_undoEntries.erase(history_it);
   }
   return true;

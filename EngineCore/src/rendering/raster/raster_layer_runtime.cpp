@@ -32,16 +32,34 @@ bool runtime_ready_for_request(
         !runtime->tiled_runtime->isInitialized() ||
         runtime->tiled_runtime->width() != static_cast<int>(width) ||
         runtime->tiled_runtime->height() != static_cast<int>(height)) {
+            ENGINE_LOG(
+                "[brush.ws] runtime_ready_for_request=false (size/tiled mismatch) runtime=%p runtime_size=%ux%u request_size=%ux%u tiled=%p tiled_init=%d",
+                static_cast<const void*>(runtime),
+                runtime ? runtime->width : 0u,
+                runtime ? runtime->height : 0u,
+                width,
+                height,
+                static_cast<const void*>(runtime ? runtime->tiled_runtime.get() : nullptr),
+                runtime && runtime->tiled_runtime ? (runtime->tiled_runtime->isInitialized() ? 1 : 0) : 0);
         return false;
     }
     if (!require_workspace) {
         return true;
     }
     if (!runtime->paint_workspace || !runtime->paint_workspace->isValid()) {
+            ENGINE_LOG(
+                "[brush.ws] runtime_ready_for_request=false (no/INVALID workspace) runtime=%p workspace=%p valid=%d",
+                static_cast<const void*>(runtime),
+                static_cast<const void*>(runtime ? runtime->paint_workspace.get() : nullptr),
+                (runtime && runtime->paint_workspace && runtime->paint_workspace->isValid()) ? 1 : 0);
         return false;
     }
     if (brush_tool_state &&
         runtime->paint_workspace->boundBrushToolState() != brush_tool_state) {
+            ENGINE_LOG(
+                "[brush.ws] runtime_ready_for_request=false (brush state mismatch) bound=%p request=%p",
+                static_cast<const void*>(runtime->paint_workspace->boundBrushToolState()),
+                static_cast<const void*>(brush_tool_state));
         return false;
     }
     return true;
@@ -148,14 +166,28 @@ bool ensure_edit_workspace(
     std::uint32_t width,
     std::uint32_t height,
     BrushToolState* brush_tool_state) {
+        ENGINE_LOG(
+            "[brush.ws] ensure_edit_workspace enter runtime=%p size=%ux%u brushState=%p existing_workspace=%p",
+            static_cast<void*>(runtime),
+            width,
+            height,
+            static_cast<void*>(brush_tool_state),
+            runtime ? static_cast<void*>(runtime->paint_workspace.get()) : nullptr);
     if (!ensure_payload_runtime_dimensions(runtime, width, height)) {
         return false;
     }
     if (runtime_ready_for_request(runtime, width, height, brush_tool_state, true)) {
+            ENGINE_LOG(
+                "[brush.ws] ensure_edit_workspace reuse existing workspace=%p",
+                static_cast<void*>(runtime->paint_workspace.get()));
         runtime->paint_workspace->setCanonicalRuntime(runtime->tiled_runtime.get());
         refresh_runtime_metadata(runtime);
         return true;
     }
+        ENGINE_LOG(
+            "[brush.ws] ensure_edit_workspace must REBUILD workspace=%p (existing=%s)",
+            static_cast<void*>(runtime->paint_workspace.get()),
+            runtime->paint_workspace ? "yes" : "no");
     if (!runtime->paint_workspace) {
         runtime->paint_workspace = std::make_unique<PaintLayerRuntime>();
     } else {
@@ -613,6 +645,10 @@ bool RasterLayerRuntimeTable::releaseEditWorkspace(DrawingId drawing_id) {
     if (!runtime || !runtime->paint_workspace) {
         return true;
     }
+        ENGINE_LOG(
+            "[brush.ws] RasterLayerRuntimeTable::releaseEditWorkspace drawing=%llu workspace=%p",
+            static_cast<unsigned long long>(drawing_id),
+            static_cast<void*>(runtime->paint_workspace.get()));
     runtime->paint_workspace->shutdown();
     runtime->paint_workspace.reset();
     runtime->workspace_dirty = false;
@@ -716,6 +752,9 @@ bool RasterLayerRuntimeTable::ensureActive(ProjectDocument& document) {
 bool RasterLayerRuntimeTable::ensureActive(
     ProjectDocument& document,
     BrushToolState* brush_tool_state) {
+        ENGINE_LOG(
+            "[brush.ws] RasterLayerRuntimeTable::ensureActive enter brushState=%p",
+            static_cast<void*>(brush_tool_state));
     const std::size_t expected_binding_count = count_raster_runtime_entries(document);
     if ((m_bindings.empty() || m_runtimeStates.size() != expected_binding_count) &&
         !rebuild(document)) {

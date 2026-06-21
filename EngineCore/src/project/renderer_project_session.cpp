@@ -921,6 +921,10 @@ bool RendererProjectSession::flushAndReleaseEditWorkspace(DrawingId drawing_id) 
     if (!runtime || !runtime->paint_workspace) {
         return true;
     }
+        ENGINE_LOG(
+            "[brush.ws] RendererProjectSession::flushAndReleaseEditWorkspace drawing=%llu workspace=%p",
+            static_cast<unsigned long long>(drawing_id),
+            static_cast<void*>(runtime->paint_workspace.get()));
     if (!m_rasterLayerRuntimes.flushEditWorkspace(drawing_id)) {
         return false;
     }

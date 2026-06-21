@@ -47,6 +47,17 @@ bool RasterPaintTargets::initialize(int target_width, int target_height) {
             target_height);
         return false;
     }
+        ENGINE_LOG(
+            "[brush.ws] RasterPaintTargets::initialize begin size=%dx%d previous_size=%dx%d coverage=%u color=%u ping=%u pong=%u filter=%u",
+            target_width,
+            target_height,
+            width,
+            height,
+            coverage_scratch_storage.isValid() ? coverage_scratch_storage.getID() : 0u,
+            color_scratch_storage.isValid() ? color_scratch_storage.getID() : 0u,
+            buffer_a_storage.isValid() ? buffer_a_storage.getID() : 0u,
+            buffer_b_storage.isValid() ? buffer_b_storage.getID() : 0u,
+            filter_scratch_storage.isValid() ? filter_scratch_storage.getID() : 0u);
 
     width = target_width;
     height = target_height;

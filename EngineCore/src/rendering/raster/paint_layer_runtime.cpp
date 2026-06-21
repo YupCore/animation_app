@@ -189,6 +189,14 @@ namespace AnimationAPP {
             ENGINE_LOG("PaintLayerRuntime::initialize - Invalid dimensions: %dx%d", width, height);
             return false;
         }
+            ENGINE_LOG(
+                "[brush.ws] PaintLayerRuntime::initialize begin size=%dx%d previous_size=%dx%d bounded=%d this=%p",
+                width,
+                height,
+                m_width,
+                m_height,
+                m_workspaceWindow.usesBoundedWorkspace() ? 1 : 0,
+                static_cast<void*>(this));
         shutdown();
         m_workspaceWindow.setBounded(false);
         m_workspaceWindow.setLayerSize(width, height);
@@ -230,6 +238,13 @@ namespace AnimationAPP {
                 height,
                 static_cast<void*>(m_brushToolState));
         }
+            ENGINE_LOG(
+                "[brush.ws] PaintLayerRuntime::initializeLayerWorkspace begin size=%dx%d this=%p brushState=%p bounded=%d",
+                width,
+                height,
+                static_cast<void*>(this),
+                static_cast<void*>(m_brushToolState),
+                m_workspaceWindow.usesBoundedWorkspace() ? 1 : 0);
         if (width <= 0 || height <= 0) {
             ENGINE_LOG("PaintLayerRuntime::initializeLayerWorkspace - Invalid dimensions: %dx%d", width, height);
             return false;
@@ -303,6 +318,12 @@ namespace AnimationAPP {
 
     void PaintLayerRuntime::shutdown()
     {
+            ENGINE_LOG(
+                "[brush.ws] PaintLayerRuntime::shutdown this=%p size=%dx%d bounded=%d",
+                static_cast<void*>(this),
+                m_width,
+                m_height,
+                m_workspaceWindow.usesBoundedWorkspace() ? 1 : 0);
         m_brushSettingsUBO.reset();
         m_paintTargets.shutdown();
         m_brushPrograms.shutdown();

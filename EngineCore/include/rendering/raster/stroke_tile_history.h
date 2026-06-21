@@ -32,15 +32,20 @@ public:
     const std::vector<PaintStrokeTileChange>& committed() const { return m_committed; }
     std::vector<PaintStrokeTileChange>& committed() { return m_committed; }
 
+    void returnFbos(std::vector<PaintStrokeTileChange>& changes);
+
 private:
     PaintStrokeTileChange* findChange(RasterTileCoord coord);
-    bool snapshotTile(RasterTileCoord coord, Framebuffer* target) const;
+    bool snapshotTile(RasterTileCoord coord, Framebuffer* target);
+
+    Framebuffer checkoutFbo(int width, int height);
 
     TiledRasterRuntime* m_canonicalRuntime = nullptr;
     int m_layerWidth = 0;
     int m_layerHeight = 0;
     std::vector<PaintStrokeTileChange> m_active;
     std::vector<PaintStrokeTileChange> m_committed;
+    std::vector<Framebuffer> m_fboPool;
 };
 
 } // namespace AnimationAPP
