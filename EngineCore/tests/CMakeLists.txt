@@ -28,6 +28,7 @@ set(ENGINE_CORE_SUPPORT_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/../src/io/project/raster_payload_store.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../src/common/utilities.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../src/common/lz4_compression.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/../src/common/rgba8_shuffle.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../src/brush_engine/brush_preset_store.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../src/brush_engine/parameter_curve.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../src/brush_engine/stamp_extents.cpp
@@ -47,6 +48,14 @@ set(ENGINE_CORE_SUPPORT_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/../src/rendering/viewport_camera_math.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/../src/rendering/visual_transform.cpp
 )
+
+set(RGBA8_SHUFFLE_SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/../src/common/rgba8_shuffle.cpp")
+if(MSVC AND EXISTS "${RGBA8_SHUFFLE_SOURCE}")
+    set_source_files_properties("${RGBA8_SHUFFLE_SOURCE}" PROPERTIES
+        COMPILE_DEFINITIONS ANIMATIONAPP_RGBA8_SHUFFLE_ENABLE_MSVC_AVX2
+        COMPILE_OPTIONS /arch:AVX2
+    )
+endif()
 
 set(COMMON_TEST_HELPER_SOURCES
     test_image_write.cpp
@@ -138,6 +147,9 @@ if(WIN32)
             lz4_vendor
             ${FFMPEG_IMPORT_LIBS}
     )
+    if(OpenMP_CXX_FOUND)
+        target_link_libraries(engine_render_contract_tests PRIVATE OpenMP::OpenMP_CXX)
+    endif()
 
     gtest_discover_tests(engine_render_contract_tests TEST_PREFIX "render_contract::")
 
@@ -180,6 +192,9 @@ if(WIN32)
             lz4_vendor
             ${FFMPEG_IMPORT_LIBS}
     )
+    if(OpenMP_CXX_FOUND)
+        target_link_libraries(engine_gl_low_level_tests PRIVATE OpenMP::OpenMP_CXX)
+    endif()
 
     gtest_discover_tests(engine_gl_low_level_tests TEST_PREFIX "gl_low_level::")
 endif()

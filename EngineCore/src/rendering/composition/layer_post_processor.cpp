@@ -9,6 +9,7 @@
 #include <glm.hpp>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <limits>
 #include <string_view>
@@ -242,6 +243,8 @@ bool LayerPostProcessor::process(
       !request.source_framebuffer->isValid()) {
     return false;
   }
+
+  (void)m_effect_result_store.pumpPendingReadbacks(false);
 
   const bool adjustment_layer =
       request.layer && is_adjustment_layer(*request.layer);
@@ -511,6 +514,9 @@ bool LayerPostProcessor::executeEffectStage(
           m_effect_package_index);
   const bool live_edit_source =
       raster_source_uses_live_edit_workspace(request);
+  if (live_edit_source && request.cache) {
+    request.cache->noteLiveEditBypass();
+  }
   const bool force_full_render =
       disable_cache || debug_force_render_enabled() || temporal_chain ||
       live_edit_source;
@@ -538,6 +544,7 @@ bool LayerPostProcessor::executeEffectStage(
 
   const Framebuffer* effect_result = nullptr;
   bool applied_effect = false;
+  const auto effect_start = std::chrono::steady_clock::now();
   if (!executeEffectChain(
           *request.layer,
           request.frame,
@@ -553,6 +560,11 @@ bool LayerPostProcessor::executeEffectStage(
           &effect_result)) {
     return false;
   }
+  const std::uint64_t effect_render_cost_us =
+      static_cast<std::uint64_t>(
+          std::chrono::duration_cast<std::chrono::microseconds>(
+              std::chrono::steady_clock::now() - effect_start)
+              .count());
   if (!effect_result || !effect_result->isValid()) {
     return false;
   }
@@ -563,7 +575,7 @@ bool LayerPostProcessor::executeEffectStage(
       request.cache_key &&
       cache_write_target) {
     if (GlHelpers::copyFramebufferColor(*effect_result, *cache_write_target)) {
-      request.cache->markFilled(*request.cache_key);
+      request.cache->markFilled(*request.cache_key, effect_render_cost_us, 0u);
       stage_output = cache_write_target;
       out_stage->from_cache = true;
     }
@@ -572,8 +584,17 @@ bool LayerPostProcessor::executeEffectStage(
       applied_effect &&
       request.cache &&
       request.cache_key &&
-      !live_edit_source) {
-    m_effect_result_store.store(*request.cache_key, *stage_output);
+      !live_edit_source &&
+      request.cache->shouldPersistPostEffectResult(
+          *request.cache_key,
+          effect_render_cost_us)) {
+    m_effect_result_store.store(
+        *request.cache_key,
+        *stage_output,
+        EffectResultStoreAdmission{
+            true,
+            live_edit_source,
+        });
   }
 
   out_stage->output_framebuffer = stage_output;

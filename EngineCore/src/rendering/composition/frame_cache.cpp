@@ -529,6 +529,25 @@ bool FrameCache::markFilled(
     return false;
 }
 
+bool FrameCache::shouldPersistPostEffectResult(
+    const FrameCacheKey& key,
+    std::uint64_t render_cost_us) const {
+    if (!m_initialized ||
+        key.tier != FrameCacheTier::PostEffectLayer ||
+        !m_config.allow_post_effect_layer_entries) {
+        return false;
+    }
+    const auto history_it = m_history.find(hash_frame_cache_key(key));
+    const std::uint64_t request_count =
+        history_it != m_history.end() && history_it->second.key == key
+            ? history_it->second.request_count
+            : 0u;
+    return request_count >=
+               static_cast<std::uint64_t>(
+                   m_config.post_effect_store_min_repeat_requests) ||
+           render_cost_us >= m_config.post_effect_store_min_render_cost_us;
+}
+
 void FrameCache::invalidateComposition(std::uint32_t composition_id) {
     if (!m_initialized) {
         return;

@@ -83,6 +83,8 @@ struct FrameCacheConfig {
     std::uint64_t preview_min_render_cost_us = 1000u;
     std::uint32_t preview_min_repeat_requests = 2u;
     std::uint32_t preview_budget_divisor = 4u;
+    std::uint64_t post_effect_store_min_render_cost_us = 500u;
+    std::uint32_t post_effect_store_min_repeat_requests = 2u;
 };
 
 struct FrameCacheStats {
@@ -121,6 +123,9 @@ public:
         std::uint64_t frame_budget_us) {
         return markFilled(key, FrameCacheAdmission{}, render_cost_us, frame_budget_us);
     }
+    bool shouldPersistPostEffectResult(
+        const FrameCacheKey& key,
+        std::uint64_t render_cost_us) const;
 
     void invalidateComposition(std::uint32_t composition_id);
     void invalidateLayer(std::uint32_t composition_id, std::uint32_t layer_id);

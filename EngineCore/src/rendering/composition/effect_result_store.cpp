@@ -5,6 +5,7 @@
 #include "common/rgba8_shuffle.h"
 #include "common/utilities.h"
 #include "gpu/gl_helpers.h"
+#include "rendering/render_target_desc.h"
 
 #include <algorithm>
 #include <array>
@@ -25,9 +26,17 @@ namespace AnimationAPP {
 namespace {
 
 constexpr char kEffectResultStoreExtension[] = ".afxcache";
-constexpr std::uint32_t kEffectResultStoreVersion = 1u;
+constexpr std::uint32_t kEffectResultStoreVersion = 2u;
 constexpr std::uint32_t kEffectResultStorePixelFormatRgba8 = 1u;
 constexpr std::uint32_t kEffectResultStoreColorSpaceLinear = 1u;
+constexpr std::uint32_t kEffectResultStoreLayoutChannelMajorRgba8 = 1u;
+constexpr std::uint32_t kEffectResultStoreLayoutInterleavedRgba8 = 2u;
+constexpr std::uint32_t kEffectResultStoreAlphaStored = 0u;
+constexpr std::uint32_t kEffectResultStoreAlphaConstant255 = 1u;
+constexpr std::uint32_t kEffectResultStoreAlphaConstant0 = 2u;
+constexpr std::uint32_t kAdaptiveSampleMaxWidth = 128u;
+constexpr std::uint32_t kAdaptiveSampleMaxHeight = 128u;
+constexpr std::size_t kAdaptiveShuffleMinSavedBytes = 256u;
 constexpr std::array<char, 16u> kEffectResultStoreMagic = {
     'A', 'A', 'P', 'P', '_', 'F', 'X', '_',
     'S', 'T', 'O', 'R', 'E', '\0', '\0', '\0'};
@@ -48,6 +57,8 @@ struct EffectResultStoreHeader {
     std::uint64_t effect_revision = 0u;
     std::uint64_t uncompressed_bytes = 0u;
     std::uint64_t compressed_bytes = 0u;
+    std::uint32_t compression_layout = kEffectResultStoreLayoutChannelMajorRgba8;
+    std::uint32_t alpha_mode = kEffectResultStoreAlphaStored;
 };
 #pragma pack(pop)
 
@@ -99,10 +110,19 @@ void release_vector_storage(std::vector<T>& values) {
 bool header_matches_key(
     const EffectResultStoreHeader& header,
     const FrameCacheKey& key) {
+    const bool supported_layout =
+        header.compression_layout == kEffectResultStoreLayoutChannelMajorRgba8 ||
+        header.compression_layout == kEffectResultStoreLayoutInterleavedRgba8;
+    const bool supported_alpha =
+        header.alpha_mode == kEffectResultStoreAlphaStored ||
+        header.alpha_mode == kEffectResultStoreAlphaConstant255 ||
+        header.alpha_mode == kEffectResultStoreAlphaConstant0;
     return header.magic == kEffectResultStoreMagic &&
            header.version == kEffectResultStoreVersion &&
            header.pixel_format == kEffectResultStorePixelFormatRgba8 &&
            header.color_space == kEffectResultStoreColorSpaceLinear &&
+           supported_layout &&
+           supported_alpha &&
            header.cache_key_hash == hash_frame_cache_key(key) &&
            header.source_desc_revision == key.source_desc_revision &&
            header.content_revision == key.content_revision &&
@@ -111,6 +131,224 @@ bool header_matches_key(
            header.height == key.output_height &&
            header.row_bytes == header.width * 4u &&
            header.quality_tier == key.quality_tier;
+}
+
+std::uint32_t alpha_mode_for_pixels(const std::vector<std::uint8_t>& pixels) {
+    if (pixels.empty() || pixels.size() % 4u != 0u) {
+        return kEffectResultStoreAlphaStored;
+    }
+    const std::uint8_t first_alpha = pixels[3u];
+    if (first_alpha != 0u && first_alpha != 255u) {
+        return kEffectResultStoreAlphaStored;
+    }
+    for (std::size_t offset = 7u; offset < pixels.size(); offset += 4u) {
+        if (pixels[offset] != first_alpha) {
+            return kEffectResultStoreAlphaStored;
+        }
+    }
+    return first_alpha == 255u ? kEffectResultStoreAlphaConstant255
+                               : kEffectResultStoreAlphaConstant0;
+}
+
+std::uint8_t alpha_value_for_mode(std::uint32_t alpha_mode) {
+    return alpha_mode == kEffectResultStoreAlphaConstant0 ? 0u : 255u;
+}
+
+std::uint64_t stored_uncompressed_bytes(
+    std::uint32_t width,
+    std::uint32_t height,
+    std::uint32_t alpha_mode) {
+    const std::uint64_t pixels = pixel_bytes(width, height) / 4ull;
+    if (pixels == 0u) {
+        return 0u;
+    }
+    const std::uint64_t channels =
+        alpha_mode == kEffectResultStoreAlphaStored ? 4ull : 3ull;
+    return pixels * channels;
+}
+
+bool build_interleaved_payload(
+    const std::vector<std::uint8_t>& pixels,
+    std::uint32_t width,
+    std::uint32_t height,
+    std::uint32_t alpha_mode,
+    std::vector<std::uint8_t>* out_bytes) {
+    if (!out_bytes || pixel_bytes(width, height) != pixels.size()) {
+        return false;
+    }
+    if (alpha_mode == kEffectResultStoreAlphaStored) {
+        *out_bytes = pixels;
+        return true;
+    }
+    const std::size_t pixel_count =
+        static_cast<std::size_t>(width) * static_cast<std::size_t>(height);
+    out_bytes->resize(pixel_count * 3u);
+    for (std::size_t pixel = 0u; pixel < pixel_count; ++pixel) {
+        const std::size_t src = pixel * 4u;
+        const std::size_t dst = pixel * 3u;
+        (*out_bytes)[dst + 0u] = pixels[src + 0u];
+        (*out_bytes)[dst + 1u] = pixels[src + 1u];
+        (*out_bytes)[dst + 2u] = pixels[src + 2u];
+    }
+    return true;
+}
+
+bool build_channel_major_payload(
+    const std::vector<std::uint8_t>& pixels,
+    std::uint32_t width,
+    std::uint32_t height,
+    std::uint32_t alpha_mode,
+    std::vector<std::uint8_t>* out_bytes) {
+    if (!shuffle_rgba8_to_channel_major(pixels, width, height, out_bytes)) {
+        return false;
+    }
+    if (alpha_mode != kEffectResultStoreAlphaStored) {
+        out_bytes->resize(out_bytes->size() / 4u * 3u);
+    }
+    return true;
+}
+
+bool restore_interleaved_payload(
+    const std::vector<std::uint8_t>& payload,
+    std::uint32_t width,
+    std::uint32_t height,
+    std::uint32_t alpha_mode,
+    std::vector<std::uint8_t>* out_pixels) {
+    if (!out_pixels) {
+        return false;
+    }
+    const std::uint64_t expected = stored_uncompressed_bytes(width, height, alpha_mode);
+    if (expected == 0u || payload.size() != static_cast<std::size_t>(expected)) {
+        return false;
+    }
+    if (alpha_mode == kEffectResultStoreAlphaStored) {
+        *out_pixels = payload;
+        return true;
+    }
+    const std::size_t pixel_count =
+        static_cast<std::size_t>(width) * static_cast<std::size_t>(height);
+    out_pixels->resize(pixel_count * 4u);
+    const std::uint8_t alpha = alpha_value_for_mode(alpha_mode);
+    for (std::size_t pixel = 0u; pixel < pixel_count; ++pixel) {
+        const std::size_t src = pixel * 3u;
+        const std::size_t dst = pixel * 4u;
+        (*out_pixels)[dst + 0u] = payload[src + 0u];
+        (*out_pixels)[dst + 1u] = payload[src + 1u];
+        (*out_pixels)[dst + 2u] = payload[src + 2u];
+        (*out_pixels)[dst + 3u] = alpha;
+    }
+    return true;
+}
+
+bool restore_channel_major_payload(
+    const std::vector<std::uint8_t>& payload,
+    std::uint32_t width,
+    std::uint32_t height,
+    std::uint32_t alpha_mode,
+    std::vector<std::uint8_t>* out_pixels) {
+    if (!out_pixels) {
+        return false;
+    }
+    const std::uint64_t expected = stored_uncompressed_bytes(width, height, alpha_mode);
+    if (expected == 0u || payload.size() != static_cast<std::size_t>(expected)) {
+        return false;
+    }
+    if (alpha_mode == kEffectResultStoreAlphaStored) {
+        return unshuffle_rgba8_from_channel_major(payload, width, height, out_pixels);
+    }
+    const std::size_t pixel_count =
+        static_cast<std::size_t>(width) * static_cast<std::size_t>(height);
+    out_pixels->resize(pixel_count * 4u);
+    const std::uint8_t alpha = alpha_value_for_mode(alpha_mode);
+    const std::uint8_t* r = payload.data();
+    const std::uint8_t* g = r + pixel_count;
+    const std::uint8_t* b = g + pixel_count;
+    for (std::size_t pixel = 0u; pixel < pixel_count; ++pixel) {
+        const std::size_t dst = pixel * 4u;
+        (*out_pixels)[dst + 0u] = r[pixel];
+        (*out_pixels)[dst + 1u] = g[pixel];
+        (*out_pixels)[dst + 2u] = b[pixel];
+        (*out_pixels)[dst + 3u] = alpha;
+    }
+    return true;
+}
+
+bool make_sample_pixels(
+    const std::vector<std::uint8_t>& pixels,
+    std::uint32_t width,
+    std::uint32_t height,
+    std::vector<std::uint8_t>* out_sample,
+    std::uint32_t* out_width,
+    std::uint32_t* out_height) {
+    if (!out_sample || !out_width || !out_height ||
+        pixel_bytes(width, height) != pixels.size()) {
+        return false;
+    }
+    const std::uint32_t sample_width = (std::min)(width, kAdaptiveSampleMaxWidth);
+    const std::uint32_t sample_height = (std::min)(height, kAdaptiveSampleMaxHeight);
+    const std::size_t sample_row_bytes = static_cast<std::size_t>(sample_width) * 4u;
+    const std::size_t source_row_bytes = static_cast<std::size_t>(width) * 4u;
+    out_sample->resize(sample_row_bytes * static_cast<std::size_t>(sample_height));
+    for (std::uint32_t y = 0u; y < sample_height; ++y) {
+        std::copy_n(
+            pixels.data() + static_cast<std::size_t>(y) * source_row_bytes,
+            static_cast<std::ptrdiff_t>(sample_row_bytes),
+            out_sample->data() + static_cast<std::size_t>(y) * sample_row_bytes);
+    }
+    *out_width = sample_width;
+    *out_height = sample_height;
+    return true;
+}
+
+bool should_use_channel_major(
+    const std::vector<std::uint8_t>& pixels,
+    std::uint32_t width,
+    std::uint32_t height,
+    std::uint32_t alpha_mode,
+    std::vector<std::uint8_t>* direct_sample,
+    std::vector<std::uint8_t>* direct_sample_payload,
+    std::vector<std::uint8_t>* shuffled_sample,
+    std::vector<std::uint8_t>* compressed_direct_sample,
+    std::vector<std::uint8_t>* compressed_shuffled_sample) {
+    std::uint32_t sample_width = 0u;
+    std::uint32_t sample_height = 0u;
+    if (!make_sample_pixels(
+            pixels,
+            width,
+            height,
+            direct_sample,
+            &sample_width,
+            &sample_height) ||
+        !build_interleaved_payload(
+            *direct_sample,
+            sample_width,
+            sample_height,
+            alpha_mode,
+            direct_sample_payload) ||
+        !build_channel_major_payload(
+            *direct_sample,
+            sample_width,
+            sample_height,
+            alpha_mode,
+            shuffled_sample) ||
+        !compression::lz4_compress_block(
+            direct_sample_payload->data(),
+            direct_sample_payload->size(),
+            compressed_direct_sample) ||
+        !compression::lz4_compress_block(
+            shuffled_sample->data(),
+            shuffled_sample->size(),
+            compressed_shuffled_sample)) {
+        return true;
+    }
+    const std::size_t direct_size = compressed_direct_sample->size();
+    const std::size_t shuffled_size = compressed_shuffled_sample->size();
+    if (direct_size <= shuffled_size) {
+        return false;
+    }
+    const std::size_t saved = direct_size - shuffled_size;
+    return saved >= kAdaptiveShuffleMinSavedBytes ||
+           shuffled_size * 100u <= direct_size * 95u;
 }
 
 } // namespace
@@ -127,6 +365,7 @@ void EffectResultStore::setConfig(EffectResultStoreConfig config) {
     {
         std::lock_guard<std::mutex> lock(m_mutex);
         same = m_config.max_bytes == config.max_bytes &&
+               m_config.max_pending_store_jobs == config.max_pending_store_jobs &&
                m_config.root_path == config.root_path &&
                m_config.session_identity == config.session_identity;
     }
@@ -140,8 +379,10 @@ void EffectResultStore::setConfig(EffectResultStoreConfig config) {
     std::lock_guard<std::mutex> lock(m_mutex);
     m_config = std::move(config);
     m_jobs.clear();
+    m_readback_vector_pool.clear();
     m_pending_reads.clear();
     m_pending_writes.clear();
+    m_pending_readbacks.clear();
     m_completed_reads.clear();
     m_stats = EffectResultStoreStats{};
     m_stop_worker = false;
@@ -238,10 +479,16 @@ bool EffectResultStore::tryLoadInto(
 
 bool EffectResultStore::store(
     const FrameCacheKey& key,
-    const Framebuffer& source) {
+    const Framebuffer& source,
+    const EffectResultStoreAdmission& admission) {
     {
         std::lock_guard<std::mutex> lock(m_mutex);
         ++m_stats.store_requests;
+    }
+    if (!admission.allow_store || admission.interaction_active) {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        ++m_stats.admission_rejections;
+        return false;
     }
     if (key.tier != FrameCacheTier::PostEffectLayer || !source.isValid()) {
         return false;
@@ -267,36 +514,111 @@ bool EffectResultStore::store(
         return false;
     }
     const std::size_t payload_bytes = static_cast<std::size_t>(payload_bytes64);
-    if (m_readback_byte_scratch.size() != payload_bytes) {
-        m_readback_byte_scratch.resize(payload_bytes);
-    }
-    if (!GlHelpers::readFramebufferRgba8TopToBottom(
-            source,
-            m_readback_scratch,
-            m_readback_byte_scratch.data(),
-            width * 4)) {
-        ENGINE_LOG_WARN(
-            "EffectResultStore::store - readback failed key=%s",
-            frame_cache_key_hash_hex(key).c_str());
-        releaseScratchStorage();
-        return false;
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        const std::size_t outstanding =
+            m_pending_writes.size() + m_pending_readbacks.size();
+        if (m_config.max_pending_store_jobs > 0u &&
+            outstanding >= m_config.max_pending_store_jobs) {
+            ++m_stats.admission_rejections;
+            return false;
+        }
     }
 
-    Job job;
-    job.kind = JobKind::Store;
-    job.key = key;
-    job.width = static_cast<std::uint32_t>(width);
-    job.height = static_cast<std::uint32_t>(height);
-    job.pixels_top_to_bottom = m_readback_byte_scratch;
+    (void)pumpPendingReadbacks(false);
+
+    if (!m_readback_pbo_flipped.isValid() ||
+        m_readback_pbo_flipped.getWidth() != width ||
+        m_readback_pbo_flipped.getHeight() != height) {
+        m_readback_pbo_ring.flush();
+        m_readback_pbo_flipped.destroy();
+        if (!m_readback_pbo_flipped.create(
+                "EffectResultStorePboFlipped",
+                make_output_rgba8_desc(width, height))) {
+            ENGINE_LOG_WARN(
+                "EffectResultStore::store - failed to create PBO readback target key=%s",
+                frame_cache_key_hash_hex(key).c_str());
+            return false;
+        }
+    }
+
+    m_pbo_byte_scratch.resize(payload_bytes);
+    ReadbackPboMetadata metadata;
+    metadata.composition_id = key.composition_id;
+    metadata.frame_index = key.frame_index;
+    metadata.cache_key_hash = hash_frame_cache_key(key);
+    metadata.content_rendered = true;
+    metadata.valid = true;
+    ReadbackPboMetadata published_metadata;
+    const bool published = m_readback_pbo_ring.readFramebufferRgba8FlippedTopToBottom(
+        source,
+        m_readback_pbo_flipped,
+        m_pbo_byte_scratch.data(),
+        width * 4,
+        metadata,
+        &published_metadata,
+        true);
 
     {
         std::lock_guard<std::mutex> lock(m_mutex);
-        m_pending_writes.insert(hash_frame_cache_key(key));
-        ++m_stats.store_enqueues;
+        PendingReadback pending;
+        pending.key = key;
+        pending.width = static_cast<std::uint32_t>(width);
+        pending.height = static_cast<std::uint32_t>(height);
+        m_pending_readbacks[metadata.cache_key_hash] = std::move(pending);
     }
-    enqueueJob(std::move(job));
-    releaseScratchStorage();
+
+    if (published) {
+        std::vector<std::uint8_t> completed_pixels;
+        completed_pixels.swap(m_pbo_byte_scratch);
+        if (!enqueueCompletedReadback(
+                published_metadata,
+                std::move(completed_pixels))) {
+            return false;
+        }
+        m_pbo_byte_scratch.resize(payload_bytes);
+    } else if (m_readback_pbo_ring.lastOutcome() !=
+               ReadbackPboRing::LastOutcome::SkipNoFence &&
+               m_readback_pbo_ring.lastOutcome() !=
+                   ReadbackPboRing::LastOutcome::SkipFenceNotReady) {
+        ENGINE_LOG_WARN(
+            "EffectResultStore::store - PBO readback queue failed key=%s",
+            frame_cache_key_hash_hex(key).c_str());
+        {
+            std::lock_guard<std::mutex> lock(m_mutex);
+            m_pending_readbacks.erase(metadata.cache_key_hash);
+            ++m_stats.store_failures;
+        }
+        return false;
+    }
+
     return true;
+}
+
+bool EffectResultStore::pumpPendingReadbacks(bool wait) {
+    if (!m_readback_pbo_ring.hasPendingValidReadback()) {
+        return false;
+    }
+    const std::uint64_t payload_bytes64 = pixel_bytes(
+        static_cast<std::uint32_t>(m_readback_pbo_ring.width()),
+        static_cast<std::uint32_t>(m_readback_pbo_ring.height()));
+    if (payload_bytes64 == 0u ||
+        payload_bytes64 >
+            static_cast<std::uint64_t>((std::numeric_limits<std::size_t>::max)())) {
+        return false;
+    }
+    m_pbo_byte_scratch.resize(static_cast<std::size_t>(payload_bytes64));
+    ReadbackPboMetadata metadata;
+    if (!m_readback_pbo_ring.tryReadPendingRgba8TopToBottom(
+            m_pbo_byte_scratch.data(),
+            m_readback_pbo_ring.width() * 4,
+            &metadata,
+            wait)) {
+        return false;
+    }
+    std::vector<std::uint8_t> completed_pixels;
+    completed_pixels.swap(m_pbo_byte_scratch);
+    return enqueueCompletedReadback(metadata, std::move(completed_pixels));
 }
 
 void EffectResultStore::trimToBudget() {
@@ -308,12 +630,15 @@ void EffectResultStore::trimToBudget() {
 }
 
 void EffectResultStore::shutdown() {
+    (void)pumpPendingReadbacks(true);
     stopWorker();
     releaseScratchStorage();
     std::lock_guard<std::mutex> lock(m_mutex);
     m_jobs.clear();
+    m_readback_vector_pool.clear();
     m_pending_reads.clear();
     m_pending_writes.clear();
+    m_pending_readbacks.clear();
     m_completed_reads.clear();
     m_stop_worker = false;
 }
@@ -338,6 +663,7 @@ void EffectResultStore::stopWorker() {
 }
 
 void EffectResultStore::workerMain() {
+    WorkerScratch scratch;
     for (;;) {
         Job job;
         if (!tryPopJob(&job)) {
@@ -345,10 +671,17 @@ void EffectResultStore::workerMain() {
         }
         switch (job.kind) {
         case JobKind::Load:
-            processLoadJob(job);
+            processLoadJob(job, scratch);
             break;
         case JobKind::Store:
-            processStoreJob(job);
+            processStoreJob(job, scratch);
+            if (!job.pixels_top_to_bottom.empty()) {
+                std::lock_guard<std::mutex> lock(m_mutex);
+                if (m_readback_vector_pool.size() < 2u) {
+                    m_readback_vector_pool.push_back(
+                        std::move(job.pixels_top_to_bottom));
+                }
+            }
             break;
         case JobKind::Trim:
             processTrimJob();
@@ -516,7 +849,7 @@ EffectResultStore::BudgetCleanupResult EffectResultStore::cleanupForBudget(
     return result;
 }
 
-void EffectResultStore::processLoadJob(const Job& job) {
+void EffectResultStore::processLoadJob(const Job& job, WorkerScratch& scratch) {
     const std::uint64_t key_hash = hash_frame_cache_key(job.key);
     auto note_load_failure = [&]() {
         std::lock_guard<std::mutex> lock(m_mutex);
@@ -559,14 +892,17 @@ void EffectResultStore::processLoadJob(const Job& job) {
         return;
     }
 
-    const std::uint64_t expected_uncompressed_bytes =
+    const std::uint64_t expected_pixel_bytes =
         pixel_bytes(header.width, header.height);
-    if (expected_uncompressed_bytes == 0u ||
-        header.uncompressed_bytes != expected_uncompressed_bytes ||
+    const std::uint64_t expected_payload_bytes =
+        stored_uncompressed_bytes(header.width, header.height, header.alpha_mode);
+    if (expected_pixel_bytes == 0u ||
+        expected_payload_bytes == 0u ||
+        header.uncompressed_bytes != expected_payload_bytes ||
         header.compressed_bytes == 0u ||
         header.compressed_bytes >
             static_cast<std::uint64_t>((std::numeric_limits<std::size_t>::max)()) ||
-        expected_uncompressed_bytes >
+        expected_payload_bytes >
             static_cast<std::uint64_t>((std::numeric_limits<std::size_t>::max)())) {
         in.close();
         remove_file_if_exists(path);
@@ -574,12 +910,12 @@ void EffectResultStore::processLoadJob(const Job& job) {
         return;
     }
 
-    std::vector<std::uint8_t> compressed_bytes(
+    scratch.compressed_bytes.assign(
         static_cast<std::size_t>(header.compressed_bytes),
         0u);
     in.read(
-        reinterpret_cast<char*>(compressed_bytes.data()),
-        static_cast<std::streamsize>(compressed_bytes.size()));
+        reinterpret_cast<char*>(scratch.compressed_bytes.data()),
+        static_cast<std::streamsize>(scratch.compressed_bytes.size()));
     if (!in || in.peek() != std::ifstream::traits_type::eof()) {
         in.close();
         remove_file_if_exists(path);
@@ -588,12 +924,12 @@ void EffectResultStore::processLoadJob(const Job& job) {
     }
     in.close();
 
-    std::vector<std::uint8_t> shuffled_bytes;
+    scratch.decompressed_bytes.clear();
     if (!compression::lz4_decompress_block(
-            compressed_bytes.data(),
-            compressed_bytes.size(),
-            static_cast<std::size_t>(expected_uncompressed_bytes),
-            &shuffled_bytes)) {
+            scratch.compressed_bytes.data(),
+            scratch.compressed_bytes.size(),
+            static_cast<std::size_t>(expected_payload_bytes),
+            &scratch.decompressed_bytes)) {
         remove_file_if_exists(path);
         note_load_failure();
         return;
@@ -603,11 +939,21 @@ void EffectResultStore::processLoadJob(const Job& job) {
     ready_read.key = job.key;
     ready_read.width = header.width;
     ready_read.height = header.height;
-    if (!unshuffle_rgba8_from_channel_major(
-            shuffled_bytes,
-            header.width,
-            header.height,
-            &ready_read.pixels_top_to_bottom)) {
+    const bool restored =
+        header.compression_layout == kEffectResultStoreLayoutChannelMajorRgba8
+            ? restore_channel_major_payload(
+                  scratch.decompressed_bytes,
+                  header.width,
+                  header.height,
+                  header.alpha_mode,
+                  &ready_read.pixels_top_to_bottom)
+            : restore_interleaved_payload(
+                  scratch.decompressed_bytes,
+                  header.width,
+                  header.height,
+                  header.alpha_mode,
+                  &ready_read.pixels_top_to_bottom);
+    if (!restored) {
         remove_file_if_exists(path);
         note_load_failure();
         return;
@@ -623,7 +969,7 @@ void EffectResultStore::processLoadJob(const Job& job) {
     }
 }
 
-void EffectResultStore::processStoreJob(const Job& job) {
+void EffectResultStore::processStoreJob(Job& job, WorkerScratch& scratch) {
     const std::uint64_t key_hash = hash_frame_cache_key(job.key);
     auto clear_pending_write = [&]() {
         std::lock_guard<std::mutex> lock(m_mutex);
@@ -641,28 +987,53 @@ void EffectResultStore::processStoreJob(const Job& job) {
         return;
     }
 
-    std::vector<std::uint8_t> shuffled_bytes;
-    if (!shuffle_rgba8_to_channel_major(
-            job.pixels_top_to_bottom,
-            job.width,
-            job.height,
-            &shuffled_bytes)) {
+    const std::uint32_t alpha_mode =
+        alpha_mode_for_pixels(job.pixels_top_to_bottom);
+    const bool use_channel_major = should_use_channel_major(
+        job.pixels_top_to_bottom,
+        job.width,
+        job.height,
+        alpha_mode,
+        &scratch.direct_sample,
+        &scratch.direct_sample_payload,
+        &scratch.shuffled_sample,
+        &scratch.compressed_direct_sample,
+        &scratch.compressed_shuffled_sample);
+    const std::uint32_t compression_layout =
+        use_channel_major ? kEffectResultStoreLayoutChannelMajorRgba8
+                          : kEffectResultStoreLayoutInterleavedRgba8;
+
+    const bool payload_ready =
+        use_channel_major
+            ? build_channel_major_payload(
+                  job.pixels_top_to_bottom,
+                  job.width,
+                  job.height,
+                  alpha_mode,
+                  &scratch.shuffled_bytes)
+            : build_interleaved_payload(
+                  job.pixels_top_to_bottom,
+                  job.width,
+                  job.height,
+                  alpha_mode,
+                  &scratch.shuffled_bytes);
+    if (!payload_ready) {
         note_store_failure();
         return;
     }
 
-    std::vector<std::uint8_t> compressed_bytes;
+    scratch.compressed_bytes.clear();
     if (!compression::lz4_compress_block(
-            shuffled_bytes.data(),
-            shuffled_bytes.size(),
-            &compressed_bytes)) {
+            scratch.shuffled_bytes.data(),
+            scratch.shuffled_bytes.size(),
+            &scratch.compressed_bytes)) {
         note_store_failure();
         return;
     }
 
     const std::uint64_t entry_bytes =
         static_cast<std::uint64_t>(sizeof(EffectResultStoreHeader)) +
-        static_cast<std::uint64_t>(compressed_bytes.size());
+        static_cast<std::uint64_t>(scratch.compressed_bytes.size());
     if (m_config.max_bytes != 0u && entry_bytes > m_config.max_bytes) {
         ENGINE_LOG_WARN(
             "EffectResultStore::store - entry exceeds budget key=%s bytes=%llu budget=%llu",
@@ -693,9 +1064,6 @@ void EffectResultStore::processStoreJob(const Job& job) {
         return;
     }
 
-    const BudgetCleanupResult cleanup =
-        cleanupForBudget(resolveRootPath(), entry_bytes, path);
-
     EffectResultStoreHeader header;
     header.width = job.width;
     header.height = job.height;
@@ -706,16 +1074,19 @@ void EffectResultStore::processStoreJob(const Job& job) {
     header.content_revision = job.key.content_revision;
     header.effect_revision = job.key.effect_revision;
     header.uncompressed_bytes =
-        static_cast<std::uint64_t>(shuffled_bytes.size());
+        static_cast<std::uint64_t>(scratch.shuffled_bytes.size());
     header.compressed_bytes =
-        static_cast<std::uint64_t>(compressed_bytes.size());
+        static_cast<std::uint64_t>(scratch.compressed_bytes.size());
+    header.compression_layout = compression_layout;
+    header.alpha_mode = alpha_mode;
 
+    bool should_enqueue_trim = false;
     if (!writeFile(
             path,
             &header,
             sizeof(header),
-            compressed_bytes.data(),
-            compressed_bytes.size())) {
+            scratch.compressed_bytes.data(),
+            scratch.compressed_bytes.size())) {
         ENGINE_LOG_WARN(
             "EffectResultStore::store - write failed key=%s path=%s",
             frame_cache_key_hash_hex(job.key).c_str(),
@@ -725,20 +1096,20 @@ void EffectResultStore::processStoreJob(const Job& job) {
     } else {
         std::lock_guard<std::mutex> lock(m_mutex);
         ++m_stats.store_writes;
-        m_stats.trim_deletions += cleanup.deleted_entries;
         add_store_bytes(
             &m_stats,
-            static_cast<std::uint64_t>(compressed_bytes.size()),
-            static_cast<std::uint64_t>(shuffled_bytes.size()));
-        const std::uint64_t current_without_replaced =
-            cleanup.remaining_bytes > cleanup.replaced_bytes
-                ? cleanup.remaining_bytes - cleanup.replaced_bytes
-                : 0u;
-        m_stats.current_bytes = current_without_replaced + entry_bytes;
+            static_cast<std::uint64_t>(scratch.compressed_bytes.size()),
+            static_cast<std::uint64_t>(scratch.shuffled_bytes.size()));
+        m_stats.current_bytes += entry_bytes;
         m_stats.peak_bytes =
             (std::max)(m_stats.peak_bytes, m_stats.current_bytes);
+        should_enqueue_trim =
+            m_config.max_bytes != 0u && m_stats.current_bytes > m_config.max_bytes;
     }
     clear_pending_write();
+    if (should_enqueue_trim) {
+        enqueueJob(Job{JobKind::Trim});
+    }
 }
 
 void EffectResultStore::processTrimJob() {
@@ -857,11 +1228,58 @@ bool EffectResultStore::uploadTopToBottomRgba8(
     return true;
 }
 
+bool EffectResultStore::enqueueCompletedReadback(
+    const ReadbackPboMetadata& metadata,
+    std::vector<std::uint8_t> pixels_top_to_bottom) {
+    if (!metadata.valid || metadata.cache_key_hash == 0u) {
+        return false;
+    }
+
+    PendingReadback pending;
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        auto pending_it = m_pending_readbacks.find(metadata.cache_key_hash);
+        if (pending_it == m_pending_readbacks.end()) {
+            return false;
+        }
+        pending = std::move(pending_it->second);
+        m_pending_readbacks.erase(pending_it);
+    }
+
+    const std::uint64_t expected_bytes =
+        pixel_bytes(pending.width, pending.height);
+    if (expected_bytes == 0u ||
+        pixels_top_to_bottom.size() !=
+            static_cast<std::size_t>(expected_bytes)) {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        ++m_stats.store_failures;
+        return false;
+    }
+
+    Job job;
+    job.kind = JobKind::Store;
+    job.key = pending.key;
+    job.width = pending.width;
+    job.height = pending.height;
+    job.pixels_top_to_bottom = std::move(pixels_top_to_bottom);
+
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        m_pending_writes.insert(metadata.cache_key_hash);
+        ++m_stats.store_enqueues;
+    }
+    enqueueJob(std::move(job));
+    return true;
+}
+
 void EffectResultStore::releaseScratchStorage() {
-    m_readback_scratch = ReadbackBuffer{};
-    release_vector_storage(m_readback_byte_scratch);
+    m_readback_pbo_ring.flush();
+    m_readback_pbo_flipped.destroy();
+    release_vector_storage(m_pbo_byte_scratch);
     release_vector_storage(m_upload_byte_scratch);
     release_vector_storage(m_upload_float_scratch);
+    std::lock_guard<std::mutex> lock(m_mutex);
+    m_readback_vector_pool.clear();
 }
 
 } // namespace AnimationAPP

@@ -10,6 +10,7 @@
 #include "rendering/composition/layer_post_processor.h"
 #include "rendering/effects/effect_executor.h"
 #include "gpu/gl_helpers.h"
+#include "rendering/presentation/readback_buffer.h"
 #include "rendering/render_target_desc.h"
 #include "common/utilities.h"
 #include "rendering/raster/paint_layer_runtime.h"
@@ -17,11 +18,14 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cstdint>
 #include <filesystem>
 #include <functional>
+#include <fstream>
 #include <memory>
+#include <random>
 #include <string>
 #include <thread>
 #include <vector>
@@ -29,6 +33,38 @@
 namespace fs = std::filesystem;
 
 namespace {
+
+#pragma pack(push, 1)
+struct EffectStoreHeaderForTest {
+    std::array<char, 16u> magic;
+    std::uint32_t version = 0u;
+    std::uint32_t width = 0u;
+    std::uint32_t height = 0u;
+    std::uint32_t row_bytes = 0u;
+    std::uint32_t pixel_format = 0u;
+    std::uint32_t color_space = 0u;
+    std::uint32_t quality_tier = 0u;
+    std::uint64_t cache_key_hash = 0u;
+    std::uint64_t source_desc_revision = 0u;
+    std::uint64_t content_revision = 0u;
+    std::uint64_t effect_revision = 0u;
+    std::uint64_t uncompressed_bytes = 0u;
+    std::uint64_t compressed_bytes = 0u;
+    std::uint32_t compression_layout = 0u;
+    std::uint32_t alpha_mode = 0u;
+};
+#pragma pack(pop)
+
+constexpr std::uint32_t kEffectStoreHeaderVersionForTest = 2u;
+constexpr std::uint32_t kEffectStoreLayoutChannelMajorForTest = 1u;
+constexpr std::uint32_t kEffectStoreLayoutInterleavedForTest = 2u;
+constexpr std::uint32_t kEffectStoreAlphaStoredForTest = 0u;
+constexpr std::uint32_t kEffectStoreAlphaConstant255ForTest = 1u;
+constexpr std::uint32_t kEffectStoreAlphaConstant0ForTest = 2u;
+
+static_assert(
+    sizeof(EffectStoreHeaderForTest) == 100u,
+    "Effect store test header must match production v2 header");
 
 fs::path unique_folder(const char* stem) {
     const auto stamp = static_cast<unsigned long long>(
@@ -72,6 +108,15 @@ AnimationAPP::Framebuffer make_rgba8_framebuffer(const char* name, int width, in
         name,
         AnimationAPP::make_output_rgba8_desc(width, height)));
     return framebuffer;
+}
+
+EffectStoreHeaderForTest read_effect_store_header(const fs::path& path) {
+    EffectStoreHeaderForTest header;
+    std::ifstream in(path, std::ios::binary);
+    EXPECT_TRUE(in.is_open());
+    in.read(reinterpret_cast<char*>(&header), sizeof(header));
+    EXPECT_TRUE(in.good());
+    return header;
 }
 
 AnimationAPP::Effect make_color_multiply_effect(
@@ -281,9 +326,11 @@ protected:
     }
 
     bool wait_for_store_file(
+        AnimationAPP::EffectResultStore& store,
         const AnimationAPP::FrameCacheKey& key,
         const std::string& session_identity = "test_session") const {
         return wait_until([&]() {
+            (void)store.pumpPendingReadbacks(true);
             return fs::exists(effect_result_file_path(namespaced_root(session_identity), key));
         });
     }
@@ -313,12 +360,136 @@ TEST_F(EffectResultStoreFixture, RoundTripPreservesTopToBottomPixels) {
 
     const AnimationAPP::FrameCacheKey key = make_post_effect_key(11u);
     ASSERT_TRUE(store.store(key, source));
-    ASSERT_TRUE(wait_for_store_file(key));
+    ASSERT_TRUE(wait_for_store_file(store, key));
 
     AnimationAPP::Framebuffer target = make_rgba8_framebuffer("EffectResultTarget", 4, 3);
     ASSERT_TRUE(wait_for_async_load(store, key, &target));
     EXPECT_EQ(read_top_to_bottom_rgba8(target), expected);
     EXPECT_TRUE(fs::exists(effect_result_file_path(namespaced_root(), key)));
+}
+
+TEST_F(EffectResultStoreFixture, ConstantOpaqueAlphaIsStoredAsHeaderMode) {
+    AnimationAPP::EffectResultStore store(make_store_config());
+    AnimationAPP::Framebuffer source =
+        make_rgba8_framebuffer("EffectResultOpaqueAlphaSource", 4, 3);
+    const std::vector<std::uint8_t> expected = {
+        10u,  20u,  30u, 255u,  40u,  50u,  60u, 255u,  70u,  80u,  90u, 255u, 100u, 110u, 120u, 255u,
+        11u,  21u,  31u, 255u,  41u,  51u,  61u, 255u,  71u,  81u,  91u, 255u, 101u, 111u, 121u, 255u,
+        12u,  22u,  32u, 255u,  42u,  52u,  62u, 255u,  72u,  82u,  92u, 255u, 102u, 112u, 122u, 255u,
+    };
+    upload_top_to_bottom_rgba8(&source, expected);
+
+    const AnimationAPP::FrameCacheKey key = make_post_effect_key(13u);
+    ASSERT_TRUE(store.store(key, source));
+    ASSERT_TRUE(wait_for_store_file(store, key));
+
+    const EffectStoreHeaderForTest header =
+        read_effect_store_header(effect_result_file_path(namespaced_root(), key));
+    EXPECT_EQ(header.version, kEffectStoreHeaderVersionForTest);
+    EXPECT_EQ(header.alpha_mode, kEffectStoreAlphaConstant255ForTest);
+    EXPECT_EQ(header.uncompressed_bytes, 4u * 3u * 3u);
+    EXPECT_LT(header.uncompressed_bytes, 4u * 3u * 4u);
+
+    AnimationAPP::Framebuffer target =
+        make_rgba8_framebuffer("EffectResultOpaqueAlphaTarget", 4, 3);
+    ASSERT_TRUE(wait_for_async_load(store, key, &target));
+    EXPECT_EQ(read_top_to_bottom_rgba8(target), expected);
+}
+
+TEST_F(EffectResultStoreFixture, ConstantTransparentAlphaIsReconstructedOnLoad) {
+    AnimationAPP::EffectResultStore store(make_store_config());
+    AnimationAPP::Framebuffer source =
+        make_rgba8_framebuffer("EffectResultTransparentAlphaSource", 4, 3);
+    std::vector<std::uint8_t> expected(4u * 3u * 4u, 0u);
+    for (std::size_t pixel = 0u; pixel < 12u; ++pixel) {
+        expected[pixel * 4u + 0u] = static_cast<std::uint8_t>(pixel * 3u);
+        expected[pixel * 4u + 1u] = static_cast<std::uint8_t>(pixel * 5u);
+        expected[pixel * 4u + 2u] = static_cast<std::uint8_t>(pixel * 7u);
+        expected[pixel * 4u + 3u] = 0u;
+    }
+    upload_top_to_bottom_rgba8(&source, expected);
+
+    const AnimationAPP::FrameCacheKey key = make_post_effect_key(14u);
+    ASSERT_TRUE(store.store(key, source));
+    ASSERT_TRUE(wait_for_store_file(store, key));
+
+    const EffectStoreHeaderForTest header =
+        read_effect_store_header(effect_result_file_path(namespaced_root(), key));
+    EXPECT_EQ(header.version, kEffectStoreHeaderVersionForTest);
+    EXPECT_EQ(header.alpha_mode, kEffectStoreAlphaConstant0ForTest);
+    EXPECT_EQ(header.uncompressed_bytes, 4u * 3u * 3u);
+
+    AnimationAPP::Framebuffer target =
+        make_rgba8_framebuffer("EffectResultTransparentAlphaTarget", 4, 3);
+    ASSERT_TRUE(wait_for_async_load(store, key, &target));
+    EXPECT_EQ(read_top_to_bottom_rgba8(target), expected);
+}
+
+TEST_F(EffectResultStoreFixture, AdaptiveLayoutStoresHighEntropyFrameInterleaved) {
+    AnimationAPP::EffectResultStore store(make_store_config());
+    AnimationAPP::Framebuffer source =
+        make_rgba8_framebuffer("EffectResultNoiseSource", 128, 128);
+    std::vector<std::uint8_t> pixels(128u * 128u * 4u, 0u);
+    std::mt19937 rng(0xA11CE5u);
+    std::uniform_int_distribution<int> dist(0, 255);
+    for (std::uint8_t& value : pixels) {
+        value = static_cast<std::uint8_t>(dist(rng));
+    }
+    upload_top_to_bottom_rgba8(&source, pixels);
+
+    AnimationAPP::FrameCacheKey key = make_post_effect_key(15u);
+    key.output_width = 128u;
+    key.output_height = 128u;
+    ASSERT_TRUE(store.store(key, source));
+    ASSERT_TRUE(wait_for_store_file(store, key));
+
+    const EffectStoreHeaderForTest header =
+        read_effect_store_header(effect_result_file_path(namespaced_root(), key));
+    EXPECT_EQ(header.version, kEffectStoreHeaderVersionForTest);
+    EXPECT_EQ(header.compression_layout, kEffectStoreLayoutInterleavedForTest);
+    EXPECT_EQ(header.alpha_mode, kEffectStoreAlphaStoredForTest);
+    EXPECT_EQ(header.uncompressed_bytes, 128u * 128u * 4u);
+
+    AnimationAPP::Framebuffer target =
+        make_rgba8_framebuffer("EffectResultNoiseTarget", 128, 128);
+    ASSERT_TRUE(wait_for_async_load(store, key, &target));
+    EXPECT_EQ(read_top_to_bottom_rgba8(target), pixels);
+}
+
+TEST_F(EffectResultStoreFixture, AdaptiveLayoutStoresStructuredFrameChannelMajor) {
+    AnimationAPP::EffectResultStore store(make_store_config());
+    AnimationAPP::Framebuffer source =
+        make_rgba8_framebuffer("EffectResultGradientSource", 128, 128);
+    std::vector<std::uint8_t> pixels(128u * 128u * 4u, 0u);
+    for (std::uint32_t y = 0u; y < 128u; ++y) {
+        for (std::uint32_t x = 0u; x < 128u; ++x) {
+            const std::size_t offset =
+                (static_cast<std::size_t>(y) * 128u + x) * 4u;
+            pixels[offset + 0u] = static_cast<std::uint8_t>(x);
+            pixels[offset + 1u] = static_cast<std::uint8_t>(y);
+            pixels[offset + 2u] = static_cast<std::uint8_t>(x + y);
+            pixels[offset + 3u] = static_cast<std::uint8_t>((x * 3u + y * 5u) & 0xFFu);
+        }
+    }
+    upload_top_to_bottom_rgba8(&source, pixels);
+
+    AnimationAPP::FrameCacheKey key = make_post_effect_key(16u);
+    key.output_width = 128u;
+    key.output_height = 128u;
+    ASSERT_TRUE(store.store(key, source));
+    ASSERT_TRUE(wait_for_store_file(store, key));
+
+    const EffectStoreHeaderForTest header =
+        read_effect_store_header(effect_result_file_path(namespaced_root(), key));
+    EXPECT_EQ(header.version, kEffectStoreHeaderVersionForTest);
+    EXPECT_EQ(header.compression_layout, kEffectStoreLayoutChannelMajorForTest);
+    EXPECT_EQ(header.alpha_mode, kEffectStoreAlphaStoredForTest);
+    EXPECT_EQ(header.uncompressed_bytes, 128u * 128u * 4u);
+
+    AnimationAPP::Framebuffer target =
+        make_rgba8_framebuffer("EffectResultGradientTarget", 128, 128);
+    ASSERT_TRUE(wait_for_async_load(store, key, &target));
+    EXPECT_EQ(read_top_to_bottom_rgba8(target), pixels);
 }
 
 TEST_F(EffectResultStoreFixture, RevisionChangeMissesExistingEntry) {
@@ -330,13 +501,53 @@ TEST_F(EffectResultStoreFixture, RevisionChangeMissesExistingEntry) {
 
     const AnimationAPP::FrameCacheKey key = make_post_effect_key(12u);
     ASSERT_TRUE(store.store(key, source));
-    ASSERT_TRUE(wait_for_store_file(key));
+    ASSERT_TRUE(wait_for_store_file(store, key));
 
     AnimationAPP::FrameCacheKey stale = key;
     stale.effect_revision += 1u;
 
     AnimationAPP::Framebuffer target = make_rgba8_framebuffer("EffectResultRevisionTarget", 4, 3);
     EXPECT_FALSE(store.tryLoadInto(stale, target));
+}
+
+TEST_F(EffectResultStoreFixture, StoreAdmissionRejectsInteractionActive) {
+    AnimationAPP::EffectResultStore store(make_store_config());
+    AnimationAPP::Framebuffer source =
+        make_rgba8_framebuffer("EffectResultInteractionSource", 4, 3);
+    upload_top_to_bottom_rgba8(
+        &source,
+        std::vector<std::uint8_t>(4u * 3u * 4u, 99u));
+
+    const AnimationAPP::FrameCacheKey key = make_post_effect_key(17u);
+    EXPECT_FALSE(store.store(
+        key,
+        source,
+        AnimationAPP::EffectResultStoreAdmission{
+            true,
+            true,
+        }));
+    EXPECT_FALSE(wait_until([&]() {
+        return fs::exists(effect_result_file_path(namespaced_root(), key));
+    }, std::chrono::milliseconds(100)));
+    EXPECT_EQ(store.stats().admission_rejections, 1u);
+}
+
+TEST_F(EffectResultStoreFixture, StoreAdmissionCapsPendingReadbacks) {
+    AnimationAPP::EffectResultStoreConfig config = make_store_config();
+    config.max_pending_store_jobs = 1u;
+    AnimationAPP::EffectResultStore store(config);
+    AnimationAPP::Framebuffer source =
+        make_rgba8_framebuffer("EffectResultPendingCapSource", 4, 3);
+    upload_top_to_bottom_rgba8(
+        &source,
+        std::vector<std::uint8_t>(4u * 3u * 4u, 111u));
+
+    const AnimationAPP::FrameCacheKey key_a = make_post_effect_key(18u);
+    const AnimationAPP::FrameCacheKey key_b = make_post_effect_key(19u);
+    EXPECT_TRUE(store.store(key_a, source));
+    EXPECT_FALSE(store.store(key_b, source));
+    EXPECT_EQ(store.stats().admission_rejections, 1u);
+    ASSERT_TRUE(wait_for_store_file(store, key_a));
 }
 
 TEST_F(EffectResultStoreFixture, CleanupKeepsDiskUsageWithinBudget) {
@@ -355,13 +566,13 @@ TEST_F(EffectResultStoreFixture, CleanupKeepsDiskUsageWithinBudget) {
     AnimationAPP::FrameCacheKey key_c = make_post_effect_key(23u);
 
     ASSERT_TRUE(store.store(key_a, source));
-    ASSERT_TRUE(wait_for_store_file(key_a, session_identity));
+    ASSERT_TRUE(wait_for_store_file(store, key_a, session_identity));
     std::this_thread::sleep_for(std::chrono::milliseconds(5));
     ASSERT_TRUE(store.store(key_b, source));
-    ASSERT_TRUE(wait_for_store_file(key_b, session_identity));
+    ASSERT_TRUE(wait_for_store_file(store, key_b, session_identity));
     std::this_thread::sleep_for(std::chrono::milliseconds(5));
     ASSERT_TRUE(store.store(key_c, source));
-    ASSERT_TRUE(wait_for_store_file(key_c, session_identity));
+    ASSERT_TRUE(wait_for_store_file(store, key_c, session_identity));
 
     const fs::path path_a = effect_result_file_path(root, key_a);
     const fs::path path_b = effect_result_file_path(root, key_b);
@@ -389,13 +600,13 @@ TEST_F(EffectResultStoreFixture, StatsTrackStoreLoadAndBudgetCleanup) {
     const AnimationAPP::FrameCacheKey key_c = make_post_effect_key(33u);
 
     ASSERT_TRUE(store.store(key_a, source));
-    ASSERT_TRUE(wait_for_store_file(key_a, session_identity));
+    ASSERT_TRUE(wait_for_store_file(store, key_a, session_identity));
     std::this_thread::sleep_for(std::chrono::milliseconds(5));
     ASSERT_TRUE(store.store(key_b, source));
-    ASSERT_TRUE(wait_for_store_file(key_b, session_identity));
+    ASSERT_TRUE(wait_for_store_file(store, key_b, session_identity));
     std::this_thread::sleep_for(std::chrono::milliseconds(5));
     ASSERT_TRUE(store.store(key_c, source));
-    ASSERT_TRUE(wait_for_store_file(key_c, session_identity));
+    ASSERT_TRUE(wait_for_store_file(store, key_c, session_identity));
 
     AnimationAPP::Framebuffer target =
         make_rgba8_framebuffer("EffectResultStatsTarget", 4, 3);
@@ -425,7 +636,7 @@ TEST_F(EffectResultStoreFixture, LoadIntoRejectsNonRgbaTargetBeforeUpload) {
 
     const AnimationAPP::FrameCacheKey key = make_post_effect_key(24u);
     ASSERT_TRUE(store.store(key, source));
-    ASSERT_TRUE(wait_for_store_file(key));
+    ASSERT_TRUE(wait_for_store_file(store, key));
 
     AnimationAPP::Framebuffer red_target;
     ASSERT_TRUE(red_target.create(
@@ -474,7 +685,7 @@ TEST_F(EffectResultStoreFixture, StoreReloadsIntoRuntimeCacheAfterMemoryMiss) {
         nullptr));
     ASSERT_NE(output_a, nullptr);
     const std::vector<std::uint8_t> expected = read_top_to_bottom_rgba8(*output_a);
-    ASSERT_TRUE(wait_for_store_file(key));
+    ASSERT_TRUE(wait_for_store_file(processor_a.effectResultStore(), key));
 
     processor_a.shutdown();
     effect_executor.shutdown();
@@ -532,7 +743,7 @@ TEST_F(EffectResultStoreFixture, LayerPostProcessorReloadsFromStoreWithoutRuntim
         nullptr));
     ASSERT_NE(written_output, nullptr);
     const std::vector<std::uint8_t> expected = read_top_to_bottom_rgba8(*written_output);
-    ASSERT_TRUE(wait_for_store_file(key));
+    ASSERT_TRUE(wait_for_store_file(writer.effectResultStore(), key));
 
     AnimationAPP::LayerPostProcessor reader_without_cache(
         &effect_executor,
@@ -633,7 +844,7 @@ TEST_F(EffectResultStoreFixture, LayerPostProcessorBypassesStoreWhileRasterSourc
         nullptr));
     ASSERT_NE(written_output, nullptr);
     ASSERT_TRUE(writer.effectResultStore().store(key, *written_output));
-    ASSERT_TRUE(wait_for_store_file(key));
+    ASSERT_TRUE(wait_for_store_file(writer.effectResultStore(), key));
 
     AnimationAPP::RasterLayerRuntimeState runtime_state;
     runtime_state.paint_workspace = make_drawing_workspace(4, 3);
@@ -745,3 +956,4 @@ TEST_F(EffectResultStoreFixture, FlippedReadbackReturnsDisplayTopToBottom) {
 } // namespace
 
 #endif
+

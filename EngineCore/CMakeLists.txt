@@ -114,6 +114,8 @@ file(GLOB_RECURSE APP_HEADERS CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/include/*.hpp"
 )
 
+set(RGBA8_SHUFFLE_SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/src/common/rgba8_shuffle.cpp")
+
 # Get all asset files for dependency tracking
 file(GLOB_RECURSE ASSET_FILES "${ASSETS_SRC}/*")
 
@@ -181,6 +183,13 @@ target_compile_definitions(${PROJECT_NAME} PRIVATE
     $<$<CONFIG:Release>:IMGUI_DISABLE_DEMO_WINDOWS>
 )
 
+if(MSVC AND EXISTS "${RGBA8_SHUFFLE_SOURCE}")
+    set_source_files_properties("${RGBA8_SHUFFLE_SOURCE}" PROPERTIES
+        COMPILE_DEFINITIONS ANIMATIONAPP_RGBA8_SHUFFLE_ENABLE_MSVC_AVX2
+        COMPILE_OPTIONS /arch:AVX2
+    )
+endif()
+
 if(MSVC)
     # --- Windows (MSVC) Optimizations ---
     target_compile_options(${PROJECT_NAME} PRIVATE
@@ -232,6 +241,7 @@ if(PLATFORM_ANDROID)
     )
 else() # Desktop
     find_package(OpenGL REQUIRED)
+    find_package(OpenMP)
 
     add_library(glad vendor/glad/src/glad.c)
     target_include_directories(glad PUBLIC vendor/glad/include)
@@ -245,6 +255,9 @@ else() # Desktop
     )
     if(WIN32)
         target_link_libraries(${PROJECT_NAME} PRIVATE dxgi d3d11)
+    endif()
+    if(OpenMP_CXX_FOUND)
+        target_link_libraries(${PROJECT_NAME} PRIVATE OpenMP::OpenMP_CXX)
     endif()
 endif()
 

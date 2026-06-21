@@ -33,6 +33,16 @@ After the shared SSSE3 shuffle helper:
 | 4K gradient byte prep | 12.381 ms | 14.960 ms | 12.950 ms | Shuffle cost reduced by about 47%. |
 | 4K noise byte prep | 12.419 ms | 6.233 ms | 6.054 ms | Still pure overhead for high-entropy content. |
 
+After AVX2/OpenMP setup and dispatch tuning:
+
+| Case | Shuffle | Direct LZ4 | Shuffled LZ4 | Notes |
+| --- | ---: | ---: | ---: | --- |
+| 1080p gradient byte prep | 3.246 ms | 4.994 ms | 3.136 ms | Default OpenMP env; 1080p stays single-threaded because parallel overhead loses. |
+| 1080p gradient full pipeline | 3.221 ms | 4.785 ms | 3.105 ms | Effect-store enqueue 7.680 ms; async write wait 20.563 ms; load wait 18.969 ms. |
+| 1080p noise full pipeline | 3.111 ms | 1.748 ms | 1.571 ms | Still no compressed-size win; adaptive layout remains the main next win. |
+| 4K gradient byte prep | 11.993 ms | 14.940 ms | 12.648 ms | Uses capped 4-thread OpenMP path. |
+| 4K noise byte prep | 11.933 ms | 5.521 ms | 5.258 ms | Pure shuffle overhead remains for high-entropy frames. |
+
 ## Status
 
 | Item | Status | Files | Notes |
@@ -40,14 +50,16 @@ After the shared SSSE3 shuffle helper:
 | Benchmark harness | Done | `EngineCore/benchmarks/frame_cache_bench.cpp`, `EngineCore/benchmarks/CMakeLists.txt` | Measures byte prep, effect-store store/load, and in-memory frame cache hit/store. Uses unique effect-store run ids so parallel runs do not collide. |
 | Remove repeated shuffle zero-fill | Done | `EngineCore/src/common/rgba8_shuffle.cpp`, `EngineCore/include/common/rgba8_shuffle.h`, `EngineCore/src/rendering/composition/effect_result_store.cpp`, `EngineCore/benchmarks/frame_cache_bench.cpp` | Local effect-store/benchmark loops now call shared helper. Helper resizes/reuses output instead of `assign(..., 0)` on every call. Fresh vector growth can still initialize bytes; worker scratch reuse is a later item. |
 | Split scalar channel loop | Done | same as above | Scalar fallback writes explicit R/G/B/A stores per pixel. |
-| SIMD de-interleave | Done | `EngineCore/src/common/rgba8_shuffle.cpp` | Added SSSE3 path with runtime CPU check and scalar fallback. Output format stays channel-major RGBA8. |
-| Adaptive shuffle/interleaved layout | Not started | `EngineCore/src/rendering/composition/effect_result_store.cpp`, effect-store header format, load path, tests, benchmark | Add `compression_layout = channel_major_rgba8` and `compression_layout = interleaved_rgba8`. Sample a small region; skip shuffle when shuffled sample does not compress meaningfully smaller. Requires versioned header/layout field and load support for both layouts. |
-| Constant alpha storage | Not started | effect-store header format, store/load path, tests, benchmark | Detect alpha all 255 or all 0. Store alpha mode in header and omit full alpha plane when constant. Must reconstruct RGBA8 on load. |
-| Remove readback-to-job copy | Not started | `EngineCore/include/rendering/composition/effect_result_store.h`, `EngineCore/src/rendering/composition/effect_result_store.cpp` | Move a readback vector into the store job instead of copying `m_readback_byte_scratch`. Add small reusable vector pool/scratch replacement. |
-| Reuse worker scratch buffers | Not started | `EngineCore/include/rendering/composition/effect_result_store.h`, `EngineCore/src/rendering/composition/effect_result_store.cpp` | Keep shuffled/compressed vectors owned by the worker to reduce allocation churn. |
-| Async PBO effect-store readback | Not started | `EngineCore/src/rendering/composition/effect_result_store.cpp`, likely `EngineCore/include/gpu/readback_pbo_ring.h`, tests/benchmark | Replace synchronous `GlHelpers::readFramebufferRgba8TopToBottom` in `EffectResultStore::store` with queued PBO readback consumed later. This should reduce render-thread stalls. |
-| Store admission policy | Not started | composition renderer/effect-store call sites, frame cache admission logic | Persist only expensive/repeated post-effect results; skip during live edit or high interaction pressure; cap outstanding store jobs. |
-| Move budget cleanup off hot write path | Not started | `EngineCore/src/rendering/composition/effect_result_store.cpp` | Avoid directory scan/delete in the same worker job as compression/write. Run low-priority trim after writes or when over budget. |
+| SIMD de-interleave | Done | `EngineCore/src/common/rgba8_shuffle.cpp`, `EngineCore/CMakeLists.txt` | Added SSSE3/AVX2 paths with runtime CPU checks and scalar fallback. MSVC builds `rgba8_shuffle.cpp` with `/arch:AVX2` and `ANIMATIONAPP_RGBA8_SHUFFLE_ENABLE_MSVC_AVX2`. Output format stays channel-major RGBA8. |
+| OpenMP dispatch setup | Done | `EngineCore/src/common/rgba8_shuffle.cpp`, `EngineCore/CMakeLists.txt` | Desktop builds link `OpenMP::OpenMP_CXX` when available. Dispatch only parallelizes at 4 MP and above and caps at 4 threads; default max-thread OpenMP was slower on Ryzen 7 3700X. |
+| Direct shuffle tests | Done | `EngineCore/tests/rgba8_shuffle_test.cpp`, `EngineCore/tests/CMakeLists.txt` | Covers channel-major byte order, vector tail sizes, invalid dimensions, and same-vector input/output rejection. Direct-source render/GL test targets now compile `rgba8_shuffle.cpp` with the same AVX2/OpenMP flags as the DLL. |
+| Adaptive shuffle/interleaved layout | Done | `EngineCore/src/rendering/composition/effect_result_store.cpp`, effect-store header format, load path, tests, benchmark | Store format is v2 only. Header records `compression_layout` as channel-major RGBA8 or interleaved RGBA8. Store samples up to 128x128 and skips the shuffle path unless the shuffled sample compresses at least 5% or 256 bytes smaller. Load rejects non-v2 headers and restores both v2 layouts. |
+| Constant alpha storage | Done | effect-store header format, store/load path, tests, benchmark | Header records stored alpha, constant 255, or constant 0. Constant-alpha entries omit the alpha plane/channel from the compressed payload and reconstruct full RGBA8 on load. |
+| Remove readback-to-job copy | Done | `EngineCore/include/rendering/composition/effect_result_store.h`, `EngineCore/src/rendering/composition/effect_result_store.cpp` | Readback now writes into a pooled vector that is moved into the store job instead of copying a persistent render-thread scratch vector. |
+| Reuse worker scratch buffers | Done | `EngineCore/include/rendering/composition/effect_result_store.h`, `EngineCore/src/rendering/composition/effect_result_store.cpp` | Worker owns reusable shuffled, compressed, sample, and decompressed vectors across jobs to reduce allocation churn. |
+| Async PBO effect-store readback | Done | `EngineCore/src/rendering/composition/effect_result_store.cpp`, `EngineCore/include/gpu/readback_pbo_ring.h`, tests/benchmark | Effect-store `store` now queues a PBO readback through `ReadbackPboRing` and later pumps completed readbacks into store jobs. The old synchronous `GlHelpers::readFramebufferRgba8TopToBottom` store path was removed. |
+| Store admission policy | Done | composition renderer/effect-store call sites, frame cache admission logic | Layer post-processing persists post-effect results only when frame-cache history marks them repeated or measured effect time marks them expensive. Live edit paths still bypass persistence and now count live-edit bypasses. Effect store also rejects interaction-active writes and caps outstanding readback/write jobs. |
+| Move budget cleanup off hot write path | Done | `EngineCore/src/rendering/composition/effect_result_store.cpp` | Store jobs no longer scan/delete before writing. Writes update approximate byte totals and enqueue a trim job only after a write pushes the store over budget; explicit trim still scans/deletes on its own job. |
 
 ## Optimization Details
 

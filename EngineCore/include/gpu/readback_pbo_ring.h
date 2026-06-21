@@ -11,6 +11,7 @@ class Framebuffer;
 struct ReadbackPboMetadata {
     std::uint32_t composition_id = 0u;
     std::int64_t frame_index = 0;
+    std::uint64_t cache_key_hash = 0u;
     std::uint64_t render_time_us = 0u;
     bool content_rendered = false;
     bool valid = false;
@@ -100,6 +101,15 @@ public:
         ReadbackPboMetadata* out_published_metadata = nullptr,
         bool allow_frame_drop = false);
 
+    // Consumes one already queued PBO readback without queuing a new
+    // glReadPixels. This is used by background persistence paths that queue
+    // opportunistically and publish later when the fence is ready.
+    bool tryReadPendingRgba8TopToBottom(
+        void* dst,
+        int dst_stride,
+        ReadbackPboMetadata* out_published_metadata = nullptr,
+        bool wait = false);
+
     // Destroy all PBOs and fences. Called on context loss / resize
     // before the source FBO is replaced.
     void flush();
@@ -113,6 +123,12 @@ private:
 
     bool allocateSlot(Slot& slot, int width, int height, int row_bytes);
     void destroySlot(Slot& slot);
+    bool readSlotInto(
+        Slot& slot,
+        void* dst,
+        int dst_stride,
+        ReadbackPboMetadata* out_published_metadata,
+        bool wait);
 
     Slot m_slots[kDepth];
     std::uint32_t m_write_index = 0u;

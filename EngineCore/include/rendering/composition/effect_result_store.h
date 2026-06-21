@@ -1,8 +1,8 @@
 #pragma once
 
 #include "gpu/framebuffer.h"
+#include "gpu/readback_pbo_ring.h"
 #include "rendering/composition/frame_cache.h"
-#include "rendering/presentation/readback_buffer.h"
 
 #include <condition_variable>
 #include <cstdint>
@@ -18,8 +18,14 @@ namespace AnimationAPP {
 
 struct EffectResultStoreConfig {
     std::uint64_t max_bytes = 1024ull * 1024ull * 1024ull;
+    std::uint32_t max_pending_store_jobs = 8u;
     std::string root_path;
     std::string session_identity;
+};
+
+struct EffectResultStoreAdmission {
+    bool allow_store = true;
+    bool interaction_active = false;
 };
 
 struct EffectResultStoreStats {
@@ -35,6 +41,7 @@ struct EffectResultStoreStats {
     std::uint64_t trim_requests = 0u;
     std::uint64_t trim_deletions = 0u;
     std::uint64_t budget_rejections = 0u;
+    std::uint64_t admission_rejections = 0u;
     std::uint64_t bytes_read = 0u;
     std::uint64_t bytes_written = 0u;
     std::uint64_t uncompressed_bytes_read = 0u;
@@ -51,7 +58,11 @@ public:
     void setConfig(EffectResultStoreConfig config);
 
     bool tryLoadInto(const FrameCacheKey& key, Framebuffer& target);
-    bool store(const FrameCacheKey& key, const Framebuffer& source);
+    bool store(
+        const FrameCacheKey& key,
+        const Framebuffer& source,
+        const EffectResultStoreAdmission& admission = {});
+    bool pumpPendingReadbacks(bool wait = false);
 
     void trimToBudget();
     void shutdown();
@@ -72,6 +83,12 @@ private:
         std::vector<std::uint8_t> pixels_top_to_bottom;
     };
 
+    struct PendingReadback {
+        FrameCacheKey key;
+        std::uint32_t width = 0u;
+        std::uint32_t height = 0u;
+    };
+
     enum class JobKind : std::uint8_t {
         Load = 0u,
         Store = 1u,
@@ -84,6 +101,17 @@ private:
         std::uint32_t width = 0u;
         std::uint32_t height = 0u;
         std::vector<std::uint8_t> pixels_top_to_bottom;
+    };
+
+    struct WorkerScratch {
+        std::vector<std::uint8_t> shuffled_bytes;
+        std::vector<std::uint8_t> compressed_bytes;
+        std::vector<std::uint8_t> direct_sample;
+        std::vector<std::uint8_t> direct_sample_payload;
+        std::vector<std::uint8_t> shuffled_sample;
+        std::vector<std::uint8_t> compressed_direct_sample;
+        std::vector<std::uint8_t> compressed_shuffled_sample;
+        std::vector<std::uint8_t> decompressed_bytes;
     };
 
     struct BudgetCleanupResult {
@@ -106,8 +134,8 @@ private:
         const std::string& root,
         std::uint64_t incoming_bytes,
         const std::string& keep_path) const;
-    void processLoadJob(const Job& job);
-    void processStoreJob(const Job& job);
+    void processLoadJob(const Job& job, WorkerScratch& scratch);
+    void processStoreJob(Job& job, WorkerScratch& scratch);
     void processTrimJob();
 
     bool writeFile(
@@ -121,11 +149,15 @@ private:
         int width,
         int height,
         Framebuffer& target);
+    bool enqueueCompletedReadback(
+        const ReadbackPboMetadata& metadata,
+        std::vector<std::uint8_t> pixels_top_to_bottom);
     void releaseScratchStorage();
 
     EffectResultStoreConfig m_config;
-    ReadbackBuffer m_readback_scratch;
-    std::vector<std::uint8_t> m_readback_byte_scratch;
+    ReadbackPboRing m_readback_pbo_ring;
+    Framebuffer m_readback_pbo_flipped;
+    std::vector<std::uint8_t> m_pbo_byte_scratch;
     std::vector<std::uint8_t> m_upload_byte_scratch;
     std::vector<float> m_upload_float_scratch;
 
@@ -133,6 +165,8 @@ private:
     std::condition_variable m_cv;
     std::thread m_worker;
     std::deque<Job> m_jobs;
+    std::vector<std::vector<std::uint8_t>> m_readback_vector_pool;
+    std::unordered_map<std::uint64_t, PendingReadback> m_pending_readbacks;
     std::unordered_set<std::uint64_t> m_pending_reads;
     std::unordered_set<std::uint64_t> m_pending_writes;
     std::unordered_map<std::uint64_t, CompletedRead> m_completed_reads;

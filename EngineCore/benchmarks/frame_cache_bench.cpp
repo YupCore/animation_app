@@ -75,12 +75,14 @@ struct StatsSummary {
     double max_ms = 0.0;
     double total_ms = 0.0;
     std::size_t count = 0u;
+    std::vector<double> values;
 
     void add(double value_ms) {
         min_ms = std::min(min_ms, value_ms);
         max_ms = std::max(max_ms, value_ms);
         total_ms += value_ms;
         ++count;
+        values.push_back(value_ms);
     }
 
     double avg() const {
@@ -88,6 +90,18 @@ struct StatsSummary {
     }
 
     double min_or_zero() const { return count == 0u ? 0.0 : min_ms; }
+
+    double percentile(double fraction) const {
+        if (values.empty()) {
+            return 0.0;
+        }
+        std::vector<double> sorted = values;
+        std::sort(sorted.begin(), sorted.end());
+        const double clamped = std::clamp(fraction, 0.0, 1.0);
+        const auto index = static_cast<std::size_t>(
+            clamped * static_cast<double>(sorted.size() - 1u));
+        return sorted[index];
+    }
 };
 
 fs::path engine_core_root() {
@@ -360,6 +374,21 @@ bool wait_until_file_exists(const fs::path& path) {
     return false;
 }
 
+bool wait_until_effect_store_file_exists(
+    AnimationAPP::EffectResultStore& store,
+    const fs::path& path) {
+    const Clock::time_point start = Clock::now();
+    while (elapsed_ms(start) < 5000.0) {
+        (void)store.pumpPendingReadbacks(true);
+        std::error_code ec;
+        if (fs::exists(path, ec) && !ec) {
+            return true;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    return false;
+}
+
 bool wait_until_loads(
     AnimationAPP::EffectResultStore& store,
     const AnimationAPP::FrameCacheKey& key,
@@ -491,7 +520,7 @@ bool append_effect_store_rows(
         row.effect_store_enqueue_ms = elapsed_ms(start);
 
         start = Clock::now();
-        if (!wait_until_file_exists(path)) {
+        if (!wait_until_effect_store_file_exists(store, path)) {
             std::cerr << "timed out waiting for effect store file\n";
             return false;
         }
@@ -574,8 +603,12 @@ void print_metric(const char* label, const StatsSummary& stats) {
     if (stats.count == 0u) {
         return;
     }
-    std::cout << "  " << label << " avg/min/max: " << stats.avg() << " / "
-              << stats.min_or_zero() << " / " << stats.max_ms << '\n';
+    std::cout << "  " << label << " avg/p50/p95/min/max: "
+              << stats.avg() << " / "
+              << stats.percentile(0.50) << " / "
+              << stats.percentile(0.95) << " / "
+              << stats.min_or_zero() << " / "
+              << stats.max_ms << '\n';
 }
 
 void print_summary(

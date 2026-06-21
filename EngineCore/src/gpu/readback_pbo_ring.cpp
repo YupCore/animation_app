@@ -281,59 +281,14 @@ bool ReadbackPboRing::readFramebufferRgba8FlippedTopToBottom(
         // }
         return false;
     }
-    const GLenum wait_status = glClientWaitSync(
-        read_slot.fence,
-        0,
-        allow_frame_drop ? 0 : GL_TIMEOUT_IGNORED);
-    if (allow_frame_drop && wait_status == GL_TIMEOUT_EXPIRED) {
-        m_last_outcome = LastOutcome::SkipFenceNotReady;
-        // if (playback_trace_enabled()) {
-        //     ENGINE_LOG(
-        //         "[playback.trace] pbo_ring outcome=skip_fence_not_ready phase=read w=%d h=%d",
-        //         w,
-        //         h);
-        // }
+    if (!readSlotInto(
+            read_slot,
+            dst,
+            row_bytes,
+            out_published_metadata,
+            !allow_frame_drop)) {
         return false;
     }
-    if (wait_status == GL_WAIT_FAILED) {
-        ENGINE_LOG_ERROR(
-            "ReadbackPboRing - glClientWaitSync failed on read");
-        m_last_outcome = LastOutcome::WaitFailed;
-        return false;
-    }
-    glDeleteSync(read_slot.fence);
-    read_slot.fence = nullptr;
-
-    glBindBuffer(GL_PIXEL_PACK_BUFFER, read_slot.pbo);
-    const std::size_t copy_bytes =
-        static_cast<std::size_t>(pbo_row_bytes) * static_cast<std::size_t>(h);
-    void* mapped = glMapBufferRange(
-        GL_PIXEL_PACK_BUFFER, 0, static_cast<GLsizeiptr>(copy_bytes), kMapReadBits);
-    if (!mapped) {
-        glBindBuffer(GL_PIXEL_PACK_BUFFER, 0u);
-        ENGINE_LOG_ERROR("ReadbackPboRing - glMapBufferRange returned null");
-        m_last_outcome = LastOutcome::MapFailed;
-        return false;
-    }
-    if (can_pack_direct_to_stride) {
-        std::memcpy(dst, mapped, copy_bytes);
-    } else {
-        const std::uint8_t* src_rows = static_cast<const std::uint8_t*>(mapped);
-        auto* dst_rows = static_cast<std::uint8_t*>(dst);
-        for (int row = 0; row < h; ++row) {
-            std::memcpy(
-                dst_rows + static_cast<std::size_t>(row) * row_bytes,
-                src_rows + static_cast<std::size_t>(row) * w * 4,
-                static_cast<std::size_t>(w) * 4u);
-        }
-    }
-    glUnmapBuffer(GL_PIXEL_PACK_BUFFER);
-    glBindBuffer(GL_PIXEL_PACK_BUFFER, 0u);
-    if (out_published_metadata) {
-        *out_published_metadata = read_slot.metadata;
-    }
-    read_slot.metadata = ReadbackPboMetadata{};
-    m_last_outcome = LastOutcome::Ok;
     // if (playback_trace_enabled()) {
     //     const auto micros = [](auto duration) {
     //         return static_cast<unsigned long long>(
@@ -351,6 +306,102 @@ bool ReadbackPboRing::readFramebufferRgba8FlippedTopToBottom(
     //         micros(read_end - read_start),
     //         micros(map_end - map_start));
     // }
+    return true;
+}
+
+bool ReadbackPboRing::tryReadPendingRgba8TopToBottom(
+    void* dst,
+    int dst_stride,
+    ReadbackPboMetadata* out_published_metadata,
+    bool wait) {
+    if (out_published_metadata) {
+        *out_published_metadata = ReadbackPboMetadata{};
+    }
+    if (!dst || !isReady()) {
+        m_last_outcome = LastOutcome::SkipBadArguments;
+        return false;
+    }
+    const int row_bytes = dst_stride > 0 ? dst_stride : m_row_bytes;
+    if (row_bytes < m_width * 4) {
+        m_last_outcome = LastOutcome::SkipBadArguments;
+        return false;
+    }
+
+    for (std::uint32_t offset = 0u; offset < kDepth; ++offset) {
+        const std::uint32_t slot_index = (m_write_index + offset) % kDepth;
+        Slot& slot = m_slots[slot_index];
+        if (!slot.fence) {
+            continue;
+        }
+        return readSlotInto(slot, dst, row_bytes, out_published_metadata, wait);
+    }
+    m_last_outcome = LastOutcome::SkipNoFence;
+    return false;
+}
+
+bool ReadbackPboRing::readSlotInto(
+    Slot& slot,
+    void* dst,
+    int dst_stride,
+    ReadbackPboMetadata* out_published_metadata,
+    bool wait) {
+    if (out_published_metadata) {
+        *out_published_metadata = ReadbackPboMetadata{};
+    }
+    if (!slot.fence || !dst || !isReady() || dst_stride < m_width * 4) {
+        m_last_outcome = LastOutcome::SkipBadArguments;
+        return false;
+    }
+    const GLenum wait_status = glClientWaitSync(
+        slot.fence,
+        0,
+        wait ? GL_TIMEOUT_IGNORED : 0);
+    if (!wait && wait_status == GL_TIMEOUT_EXPIRED) {
+        m_last_outcome = LastOutcome::SkipFenceNotReady;
+        return false;
+    }
+    if (wait_status == GL_WAIT_FAILED) {
+        ENGINE_LOG_ERROR("ReadbackPboRing - glClientWaitSync failed on read");
+        m_last_outcome = LastOutcome::WaitFailed;
+        return false;
+    }
+    glDeleteSync(slot.fence);
+    slot.fence = nullptr;
+
+    glBindBuffer(GL_PIXEL_PACK_BUFFER, slot.pbo);
+    const std::size_t source_row_bytes = static_cast<std::size_t>(m_row_bytes);
+    const std::size_t copy_bytes =
+        source_row_bytes * static_cast<std::size_t>(m_height);
+    void* mapped = glMapBufferRange(
+        GL_PIXEL_PACK_BUFFER, 0, static_cast<GLsizeiptr>(copy_bytes), kMapReadBits);
+    if (!mapped) {
+        glBindBuffer(GL_PIXEL_PACK_BUFFER, 0u);
+        ENGINE_LOG_ERROR("ReadbackPboRing - glMapBufferRange returned null");
+        m_last_outcome = LastOutcome::MapFailed;
+        return false;
+    }
+    if (dst_stride == m_row_bytes) {
+        std::memcpy(dst, mapped, copy_bytes);
+    } else {
+        const std::uint8_t* src_rows = static_cast<const std::uint8_t*>(mapped);
+        auto* dst_rows = static_cast<std::uint8_t*>(dst);
+        const std::size_t copied_row_bytes =
+            static_cast<std::size_t>(m_width) * 4u;
+        for (int row = 0; row < m_height; ++row) {
+            std::memcpy(
+                dst_rows + static_cast<std::size_t>(row) *
+                               static_cast<std::size_t>(dst_stride),
+                src_rows + static_cast<std::size_t>(row) * source_row_bytes,
+                copied_row_bytes);
+        }
+    }
+    glUnmapBuffer(GL_PIXEL_PACK_BUFFER);
+    glBindBuffer(GL_PIXEL_PACK_BUFFER, 0u);
+    if (out_published_metadata) {
+        *out_published_metadata = slot.metadata;
+    }
+    slot.metadata = ReadbackPboMetadata{};
+    m_last_outcome = LastOutcome::Ok;
     return true;
 }
 
