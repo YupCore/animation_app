@@ -171,6 +171,7 @@ bool MediaFrameUploadCache::uploadYuv(
     // row length controls how many source bytes are skipped per row so
     // ffmpeg's per-line padding is dropped.
     {
+        const ScopedBufferBinding unpack_buffer(GL_PIXEL_UNPACK_BUFFER, 0u);
         const ScopedUnpackAlignment unpack_alignment(1);
         glBindTexture(GL_TEXTURE_2D, m_y_scratch.getID());
         glPixelStorei(
@@ -193,6 +194,7 @@ bool MediaFrameUploadCache::uploadYuv(
         // NV12 / P010 family: the chroma plane is already interleaved
         // U/V pairs. Upload as-is into the RG8 scratch.
         const int bytes_per_chroma_pixel = 2 * sample_bytes;
+        const ScopedBufferBinding unpack_buffer(GL_PIXEL_UNPACK_BUFFER, 0u);
         const ScopedUnpackAlignment unpack_alignment(1);
         glBindTexture(GL_TEXTURE_2D, m_uv_scratch.getID());
         glPixelStorei(
@@ -221,6 +223,7 @@ bool MediaFrameUploadCache::uploadYuv(
         if (!u_src || !v_src) {
             return false;
         }
+        const ScopedBufferBinding unpack_buffer(GL_PIXEL_UNPACK_BUFFER, 0u);
         const ScopedUnpackAlignment unpack_alignment(1);
         glBindTexture(GL_TEXTURE_2D, m_uv_scratch.getID());
         glPixelStorei(GL_UNPACK_ROW_LENGTH, u_stride / sample_bytes);
@@ -314,6 +317,7 @@ bool MediaFrameUploadCache::uploadRgba(
     // into the renderer's bottom-up convention and applies the inverse
     // transfer into the cached float target.
     {
+        const ScopedBufferBinding unpack_buffer(GL_PIXEL_UNPACK_BUFFER, 0u);
         const ScopedUnpackAlignment unpack_alignment(1);
         glBindTexture(GL_TEXTURE_2D, scratch_tex->getID());
         const int source_stride = frame.rgba_stride > 0

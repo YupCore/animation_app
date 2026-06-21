@@ -200,12 +200,11 @@ private:
             return false;
         }
 
-        glBindBuffer(GL_UNIFORM_BUFFER, m_rendererID);
+        const ScopedBufferBinding uniform_buffer(GL_UNIFORM_BUFFER, m_rendererID);
         glBufferData(GL_UNIFORM_BUFFER, m_desc.size, nullptr, m_desc.usage);
         if (!m_name.empty()) {
             GlHelpers::labelObject(GL_BUFFER, m_rendererID, m_name.c_str());
         }
-        glBindBuffer(GL_UNIFORM_BUFFER, 0);
 
         return true;
     }
@@ -221,9 +220,8 @@ private:
             return;
         }
 
-        glBindBuffer(GL_UNIFORM_BUFFER, m_rendererID);
+        const ScopedBufferBinding uniform_buffer(GL_UNIFORM_BUFFER, m_rendererID);
         glBufferSubData(GL_UNIFORM_BUFFER, offset, size, data);
-        glBindBuffer(GL_UNIFORM_BUFFER, 0);
     }
 
     GLuint m_rendererID = 0;

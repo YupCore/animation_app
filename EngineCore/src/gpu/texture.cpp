@@ -199,6 +199,7 @@ bool Texture::create(
     // Uploads use tightly packed CPU rows. RGB/R textures with odd widths are
     // otherwise misread by OpenGL's default 4-byte unpack alignment.
     {
+        const ScopedBufferBinding unpack_buffer(GL_PIXEL_UNPACK_BUFFER, 0u);
         const ScopedUnpackAlignment unpack_alignment(1);
         if (m_desc.target == GL_TEXTURE_2D_ARRAY) {
             glTexImage3D(
@@ -292,6 +293,7 @@ void Texture::update(const void* data, int x, int y, int width, int height)
         render_debug_log_gl_errors("Texture::update before upload");
     }
     {
+        const ScopedBufferBinding unpack_buffer(GL_PIXEL_UNPACK_BUFFER, 0u);
         const ScopedUnpackAlignment unpack_alignment(1);
         glTexSubImage2D(m_desc.target, 0, x, y, width, height, m_desc.format, m_desc.type, data);
     }

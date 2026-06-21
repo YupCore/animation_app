@@ -366,7 +366,7 @@ TEST_F(PresentPassContract, PresentToOutputLeavesTargetBoundAndRestoresState) {
 
 class ReadbackHelpersContract : public animationapp_test::GlTestFixture {};
 
-TEST_F(ReadbackHelpersContract, ReadFramebufferRgba8TopToBottomLeavesSrcBoundToReadFramebuffer) {
+TEST_F(ReadbackHelpersContract, ReadFramebufferRgba8TopToBottomRestoresPriorFramebufferBindings) {
     AnimationAPP::Framebuffer src = makeRgba8Fbo("ReadbackContract_Src");
     AnimationAPP::Framebuffer other = makeRgba8Fbo("ReadbackContract_Other");
     AnimationAPP::Framebuffer unused;
@@ -392,13 +392,13 @@ TEST_F(ReadbackHelpersContract, ReadFramebufferRgba8TopToBottomLeavesSrcBoundToR
 
     GLint after_read = 0;
     glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &after_read);
-    EXPECT_EQ(after_read, static_cast<GLint>(src.getID()))
-        << "readFramebufferRgba8TopToBottom must leave src bound to GL_READ_FRAMEBUFFER";
+    EXPECT_EQ(after_read, static_cast<GLint>(other.getID()))
+        << "readFramebufferRgba8TopToBottom must restore the prior GL_READ_FRAMEBUFFER";
 
     GLint after_draw = 0;
     glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &after_draw);
     EXPECT_EQ(after_draw, static_cast<GLint>(other.getID()))
-        << "readFramebufferRgba8TopToBottom must not touch GL_DRAW_FRAMEBUFFER";
+        << "readFramebufferRgba8TopToBottom must restore the prior GL_DRAW_FRAMEBUFFER";
 }
 
 TEST_F(ReadbackHelpersContract, ClearTexture2DRestoresPriorFramebufferBindings) {

@@ -100,19 +100,21 @@ bool Mesh::recreate()
             destroy();
             return false;
         }
-        glBindBuffer(GL_ARRAY_BUFFER, m_vbo);
-        glBufferData(
-            GL_ARRAY_BUFFER,
-            m_desc.vertex.size,
-            restore_policy_keeps_cpu_payload(m_desc.restore_policy) && !m_vertexBackupData.empty()
-                ? m_vertexBackupData.data()
-                : nullptr,
-            m_desc.vertex.usage);
+        {
+            const ScopedBufferBinding array_buffer(GL_ARRAY_BUFFER, m_vbo);
+            glBufferData(
+                GL_ARRAY_BUFFER,
+                m_desc.vertex.size,
+                restore_policy_keeps_cpu_payload(m_desc.restore_policy) && !m_vertexBackupData.empty()
+                    ? m_vertexBackupData.data()
+                    : nullptr,
+                m_desc.vertex.usage);
+            applyLayout(m_desc.vertex.layout);
+        }
         if (!m_name.empty()) {
             const std::string label = m_name + ".vbo";
             GlHelpers::labelObject(GL_BUFFER, m_vbo, label.c_str());
         }
-        applyLayout(m_desc.vertex.layout);
     }
 
     if (m_desc.instance.isActive()) {
@@ -123,24 +125,26 @@ bool Mesh::recreate()
             destroy();
             return false;
         }
-        glBindBuffer(GL_ARRAY_BUFFER, m_instanceVbo);
-        glBufferData(
-            GL_ARRAY_BUFFER,
-            m_desc.instance.size,
-            nullptr,
-            m_desc.instance.usage);
-        if (restore_policy_keeps_cpu_payload(m_desc.restore_policy) && !m_instanceBackupData.empty()) {
-            glBufferSubData(
+        {
+            const ScopedBufferBinding array_buffer(GL_ARRAY_BUFFER, m_instanceVbo);
+            glBufferData(
                 GL_ARRAY_BUFFER,
-                0,
-                static_cast<GLsizeiptr>(m_instanceBackupData.size()),
-                m_instanceBackupData.data());
+                m_desc.instance.size,
+                nullptr,
+                m_desc.instance.usage);
+            if (restore_policy_keeps_cpu_payload(m_desc.restore_policy) && !m_instanceBackupData.empty()) {
+                glBufferSubData(
+                    GL_ARRAY_BUFFER,
+                    0,
+                    static_cast<GLsizeiptr>(m_instanceBackupData.size()),
+                    m_instanceBackupData.data());
+            }
+            applyLayout(m_desc.instance.layout);
         }
         if (!m_name.empty()) {
             const std::string label = m_name + ".instances";
             GlHelpers::labelObject(GL_BUFFER, m_instanceVbo, label.c_str());
         }
-        applyLayout(m_desc.instance.layout);
         m_instanceLastUploadOffset = 0;
         m_instanceRingWriteOffset = restore_policy_keeps_cpu_payload(m_desc.restore_policy)
             ? alignInstanceUploadSize(m_instanceBackupData.size())
@@ -170,7 +174,6 @@ bool Mesh::recreate()
     }
 
     glBindVertexArray(0);
-    glBindBuffer(GL_ARRAY_BUFFER, 0);
     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
     return true;
 }
@@ -256,17 +259,17 @@ void Mesh::setVertexData(const void* data, size_t size, const std::vector<Vertex
     }
 
     glBindVertexArray(m_vao);
-    glBindBuffer(GL_ARRAY_BUFFER, m_vbo);
-    glBufferData(GL_ARRAY_BUFFER, size, data, usage);
-    if (!m_name.empty()) {
-        const std::string label = m_name + ".vbo";
-        GlHelpers::labelObject(GL_BUFFER, m_vbo, label.c_str());
-    }
+    {
+        const ScopedBufferBinding array_buffer(GL_ARRAY_BUFFER, m_vbo);
+        glBufferData(GL_ARRAY_BUFFER, size, data, usage);
+        if (!m_name.empty()) {
+            const std::string label = m_name + ".vbo";
+            GlHelpers::labelObject(GL_BUFFER, m_vbo, label.c_str());
+        }
 
-    applyLayout(layout);
-    
+        applyLayout(layout);
+    }
     glBindVertexArray(0);
-    glBindBuffer(GL_ARRAY_BUFFER, 0);
 
     m_desc.vertex.layout = layout;
     m_desc.vertex.usage = usage;
@@ -338,25 +341,26 @@ void Mesh::setInstanceData(const void* data, size_t size, const std::vector<Vert
     }
 
     glBindVertexArray(m_vao);
-    glBindBuffer(GL_ARRAY_BUFFER, m_instanceVbo);
-    glBufferData(GL_ARRAY_BUFFER, size, data, usage);
-    if (render_debug_enabled()) {
-        ENGINE_LOG(
-            "[render.debug] Mesh::setInstanceData after glBufferData name=%s instance_vbo=%u desc_size=%zu",
-            m_name.c_str(),
-            m_instanceVbo,
-            size);
-        render_debug_log_gl_errors("Mesh::setInstanceData after glBufferData");
-    }
-    if (!m_name.empty()) {
-        const std::string label = m_name + ".instances";
-        GlHelpers::labelObject(GL_BUFFER, m_instanceVbo, label.c_str());
-    }
+    {
+        const ScopedBufferBinding array_buffer(GL_ARRAY_BUFFER, m_instanceVbo);
+        glBufferData(GL_ARRAY_BUFFER, size, data, usage);
+        if (render_debug_enabled()) {
+            ENGINE_LOG(
+                "[render.debug] Mesh::setInstanceData after glBufferData name=%s instance_vbo=%u desc_size=%zu",
+                m_name.c_str(),
+                m_instanceVbo,
+                size);
+            render_debug_log_gl_errors("Mesh::setInstanceData after glBufferData");
+        }
+        if (!m_name.empty()) {
+            const std::string label = m_name + ".instances";
+            GlHelpers::labelObject(GL_BUFFER, m_instanceVbo, label.c_str());
+        }
 
-    applyLayout(layout);
+        applyLayout(layout);
+    }
 
     glBindVertexArray(0);
-    glBindBuffer(GL_ARRAY_BUFFER, 0);
     if (render_debug_enabled()) {
         render_debug_log_gl_errors("Mesh::setInstanceData after layout/unbind");
     }
@@ -383,7 +387,7 @@ void Mesh::updateInstanceData(const void* data, size_t size)
     const std::size_t needed_capacity =
         std::max<std::size_t>(m_desc.instance.size, aligned_upload * kInstanceRingSegments);
 
-    glBindBuffer(GL_ARRAY_BUFFER, m_instanceVbo);
+    const ScopedBufferBinding array_buffer(GL_ARRAY_BUFFER, m_instanceVbo);
     if (render_debug_enabled()) {
         ENGINE_LOG(
             "[render.debug] Mesh::updateInstanceData begin name=%s vao=%u instance_vbo=%u "
@@ -461,14 +465,11 @@ void Mesh::updateInstanceData(const void* data, size_t size)
             }
         }
     }
-    glBindBuffer(GL_ARRAY_BUFFER, 0);
 
     if (m_instanceLastUploadOffset != m_instanceRingWriteOffset) {
         glBindVertexArray(m_vao);
-        glBindBuffer(GL_ARRAY_BUFFER, m_instanceVbo);
         applyLayout(m_desc.instance.layout, m_instanceRingWriteOffset);
         glBindVertexArray(0);
-        glBindBuffer(GL_ARRAY_BUFFER, 0);
         m_instanceLastUploadOffset = m_instanceRingWriteOffset;
         if (render_debug_enabled()) {
             render_debug_log_gl_errors("Mesh::updateInstanceData after layout rebase");

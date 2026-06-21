@@ -10,6 +10,14 @@ template <typename T>
 class UniformBuffer;
 class Mesh;
 
+struct BrushBakeContext {
+    BrushProgramSet* programs = nullptr;
+    UniformBuffer<BrushSettingsLayout>* brush_settings_ubo = nullptr;
+    Mesh* quad_mesh = nullptr;
+
+    [[nodiscard]] bool isValid() const;
+};
+
 class BrushToolState {
 public:
     BrushToolState();
@@ -18,20 +26,17 @@ public:
     const BrushRuntimeResources& resources() const { return m_resources; }
     BrushRuntimeResources& resources() { return m_resources; }
 
-    bool setBakeContext(
-        BrushProgramSet* programs,
-        UniformBuffer<BrushSettingsLayout>* brush_settings_ubo,
-        Mesh* quad_mesh);
-    void clearBakeContext(BrushProgramSet* programs);
+    bool prepareDerivedGpuResources(const BrushBakeContext* bake_context);
     int applySettings(const BrushSettings& settings);
     bool reloadResources();
     void releaseGpuResourcesForContextLoss();
 
 private:
-    bool ensureDerivedGpuResources();
+    bool ensureDerivedGpuResources(const BrushBakeContext* bake_context);
     bool loadNoiseMap();
-    bool rebuildBrushTipOutlineCache();
+    bool rebuildBrushTipOutlineCache(const BrushBakeContext* bake_context);
     bool bakeBrushTipCoverageLayer(
+        const BrushBakeContext& bake_context,
         int width,
         int height,
         float layer_index,
@@ -39,9 +44,6 @@ private:
 
     BrushSettings m_settings;
     BrushRuntimeResources m_resources;
-    BrushProgramSet* m_programs = nullptr;
-    UniformBuffer<BrushSettingsLayout>* m_brushSettingsUbo = nullptr;
-    Mesh* m_quadMesh = nullptr;
 };
 
 } // namespace AnimationAPP

@@ -202,6 +202,7 @@ void log_texture_summary_impl(
     float center[4] = {0.0f, 0.0f, 0.0f, 0.0f};
 
     {
+        const ScopedBufferBinding pack_buffer(GL_PIXEL_PACK_BUFFER, 0u);
         const ScopedPackAlignment pack_alignment(1);
         for (int gy = 0; gy < kGridY; ++gy) {
             const int y = kGridY == 1

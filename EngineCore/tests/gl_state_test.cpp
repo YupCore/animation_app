@@ -4,6 +4,7 @@
 
 #include "gpu/framebuffer.h"
 #include "gpu/gl_helpers.h"
+#include "gpu/shader.h"
 #include "gpu/texture.h"
 #include "rendering/render_debug.h"
 #include "rendering/render_target_desc.h"
@@ -168,6 +169,141 @@ TEST_F(WglStateFixture, ScopedBlendState_RestoresPriorState) {
     EXPECT_EQ(color_mask[1], GL_TRUE);
     EXPECT_EQ(color_mask[2], GL_FALSE);
     EXPECT_EQ(color_mask[3], GL_TRUE);
+}
+
+TEST_F(WglStateFixture, ScopedBufferBinding_RestoresTrackedTargets) {
+    GLuint buffers[8] = {};
+    glGenBuffers(8, buffers);
+    ASSERT_NE(buffers[0], 0u);
+
+    glBindBuffer(GL_PIXEL_PACK_BUFFER, buffers[0]);
+    glBindBuffer(GL_PIXEL_UNPACK_BUFFER, buffers[1]);
+    glBindBuffer(GL_ARRAY_BUFFER, buffers[2]);
+    glBindBuffer(GL_UNIFORM_BUFFER, buffers[3]);
+
+    {
+        const AnimationAPP::ScopedBufferBinding pack(
+            GL_PIXEL_PACK_BUFFER,
+            buffers[4]);
+        const AnimationAPP::ScopedBufferBinding unpack(
+            GL_PIXEL_UNPACK_BUFFER,
+            buffers[5]);
+        const AnimationAPP::ScopedBufferBinding array(
+            GL_ARRAY_BUFFER,
+            buffers[6]);
+        const AnimationAPP::ScopedBufferBinding uniform(
+            GL_UNIFORM_BUFFER,
+            buffers[7]);
+
+        GLint current = 0;
+        glGetIntegerv(GL_PIXEL_PACK_BUFFER_BINDING, &current);
+        EXPECT_EQ(static_cast<GLuint>(current), buffers[4]);
+        glGetIntegerv(GL_PIXEL_UNPACK_BUFFER_BINDING, &current);
+        EXPECT_EQ(static_cast<GLuint>(current), buffers[5]);
+        glGetIntegerv(GL_ARRAY_BUFFER_BINDING, &current);
+        EXPECT_EQ(static_cast<GLuint>(current), buffers[6]);
+        glGetIntegerv(GL_UNIFORM_BUFFER_BINDING, &current);
+        EXPECT_EQ(static_cast<GLuint>(current), buffers[7]);
+    }
+
+    GLint current = 0;
+    glGetIntegerv(GL_PIXEL_PACK_BUFFER_BINDING, &current);
+    EXPECT_EQ(static_cast<GLuint>(current), buffers[0]);
+    glGetIntegerv(GL_PIXEL_UNPACK_BUFFER_BINDING, &current);
+    EXPECT_EQ(static_cast<GLuint>(current), buffers[1]);
+    glGetIntegerv(GL_ARRAY_BUFFER_BINDING, &current);
+    EXPECT_EQ(static_cast<GLuint>(current), buffers[2]);
+    glGetIntegerv(GL_UNIFORM_BUFFER_BINDING, &current);
+    EXPECT_EQ(static_cast<GLuint>(current), buffers[3]);
+
+    glBindBuffer(GL_PIXEL_PACK_BUFFER, 0u);
+    glBindBuffer(GL_PIXEL_UNPACK_BUFFER, 0u);
+    glBindBuffer(GL_ARRAY_BUFFER, 0u);
+    glBindBuffer(GL_UNIFORM_BUFFER, 0u);
+    glDeleteBuffers(8, buffers);
+}
+
+TEST_F(WglStateFixture, ScopedProgram_RestoresCurrentProgram) {
+    constexpr const char* kVertex = R"(#version 330 core
+void main() {
+    gl_Position = vec4(0.0, 0.0, 0.0, 1.0);
+}
+)";
+    constexpr const char* kFragment = R"(#version 330 core
+layout(location = 0) out vec4 fragColor;
+void main() {
+    fragColor = vec4(1.0);
+}
+)";
+
+    AnimationAPP::Shader first;
+    first.setName("scoped_program_first");
+    ASSERT_TRUE(first.loadFromSource(kVertex, kFragment));
+    AnimationAPP::Shader second;
+    second.setName("scoped_program_second");
+    ASSERT_TRUE(second.loadFromSource(kVertex, kFragment));
+
+    glUseProgram(first.getID());
+    {
+        const AnimationAPP::ScopedProgram program(second.getID());
+        GLint current = 0;
+        glGetIntegerv(GL_CURRENT_PROGRAM, &current);
+        EXPECT_EQ(static_cast<GLuint>(current), second.getID());
+    }
+
+    GLint current = 0;
+    glGetIntegerv(GL_CURRENT_PROGRAM, &current);
+    EXPECT_EQ(static_cast<GLuint>(current), first.getID());
+    glUseProgram(0u);
+}
+
+TEST_F(WglStateFixture, ScopedFramebuffer_RestoresBindingsAndViewport) {
+    AnimationAPP::Framebuffer read_before;
+    AnimationAPP::Framebuffer draw_before;
+    AnimationAPP::Framebuffer scoped;
+    ASSERT_TRUE(read_before.create(
+        "scoped_framebuffer_read_before",
+        AnimationAPP::make_output_rgba8_desc(4, 4)));
+    ASSERT_TRUE(draw_before.create(
+        "scoped_framebuffer_draw_before",
+        AnimationAPP::make_output_rgba8_desc(4, 4)));
+    ASSERT_TRUE(scoped.create(
+        "scoped_framebuffer_target",
+        AnimationAPP::make_output_rgba8_desc(8, 8)));
+
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, read_before.getID());
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, draw_before.getID());
+    glViewport(1, 2, 3, 4);
+
+    {
+        const AnimationAPP::ScopedFramebuffer framebuffer(scoped);
+        GLint read_fbo = 0;
+        GLint draw_fbo = 0;
+        GLint viewport[4] = {};
+        glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &read_fbo);
+        glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &draw_fbo);
+        glGetIntegerv(GL_VIEWPORT, viewport);
+        EXPECT_EQ(static_cast<GLuint>(read_fbo), scoped.getID());
+        EXPECT_EQ(static_cast<GLuint>(draw_fbo), scoped.getID());
+        EXPECT_EQ(viewport[2], scoped.getWidth());
+        EXPECT_EQ(viewport[3], scoped.getHeight());
+    }
+
+    GLint read_fbo = 0;
+    GLint draw_fbo = 0;
+    GLint viewport[4] = {};
+    glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &read_fbo);
+    glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &draw_fbo);
+    glGetIntegerv(GL_VIEWPORT, viewport);
+    EXPECT_EQ(static_cast<GLuint>(read_fbo), read_before.getID());
+    EXPECT_EQ(static_cast<GLuint>(draw_fbo), draw_before.getID());
+    EXPECT_EQ(viewport[0], 1);
+    EXPECT_EQ(viewport[1], 2);
+    EXPECT_EQ(viewport[2], 3);
+    EXPECT_EQ(viewport[3], 4);
+
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, 0u);
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0u);
 }
 
 TEST_F(WglStateFixture, FboRestoreRule_HelpersDoNotRestoreToZero) {

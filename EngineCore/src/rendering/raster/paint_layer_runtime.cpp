@@ -301,9 +301,6 @@ namespace AnimationAPP {
 
     void PaintLayerRuntime::shutdown()
     {
-        if (m_brushToolState) {
-            m_brushToolState->clearBakeContext(&m_brushPrograms);
-        }
         m_brushSettingsUBO.reset();
         m_paintTargets.shutdown();
         m_brushPrograms.shutdown();
@@ -436,10 +433,6 @@ namespace AnimationAPP {
             [this]() { return rebuildWorkspaceWindowTargets(); });
         m_strokeTileHistory.setLayerSize(getLayerWidth(), getLayerHeight());
         m_strokeTileHistory.setCanonicalRuntime(canonical);
-        (void)m_brushToolState->setBakeContext(
-            &m_brushPrograms,
-            m_brushSettingsUBO.get(),
-            m_brushPrograms.quadMesh());
     }
 
     void PaintLayerRuntime::createBrushUBO()
@@ -1789,9 +1782,6 @@ namespace AnimationAPP {
 
     void PaintLayerRuntime::releaseGpuResourcesForContextLoss()
     {
-        if (m_brushToolState) {
-            m_brushToolState->clearBakeContext(&m_brushPrograms);
-        }
         m_rasterPaintPass.shutdown();
         m_paintTargets.shutdown();
         m_brushPrograms.shutdown();
@@ -1926,12 +1916,14 @@ namespace AnimationAPP {
         }
         m_strokeState.runtimeResources = &m_brushToolState->resources();
         m_rasterPaintPass.setBrushRuntimeResources(&m_brushToolState->resources());
-        if (!m_brushToolState->setBakeContext(
-                &m_brushPrograms,
-                m_brushSettingsUBO.get(),
-                m_brushPrograms.quadMesh())) {
+        BrushBakeContext bake_context{
+            &m_brushPrograms,
+            m_brushSettingsUBO.get(),
+            m_brushPrograms.quadMesh(),
+        };
+        if (!m_brushToolState->prepareDerivedGpuResources(&bake_context)) {
             ENGINE_LOG_ERROR(
-                "PaintLayerRuntime::refreshBrushToolState - setBakeContext failed brushState=%p ubo=%p quad=%p noise=%p brushTex=%p brushArray=%p maskTex=%p maskArray=%p",
+                "PaintLayerRuntime::refreshBrushToolState - prepareDerivedGpuResources failed brushState=%p ubo=%p quad=%p noise=%p brushTex=%p brushArray=%p maskTex=%p maskArray=%p",
                 static_cast<void*>(m_brushToolState),
                 static_cast<void*>(m_brushSettingsUBO.get()),
                 static_cast<void*>(m_brushPrograms.quadMesh()),

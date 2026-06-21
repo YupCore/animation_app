@@ -4,6 +4,7 @@
 #include "common/brush_settings_utils.h"
 #include "common/log.h"
 #include "common/utilities.h"
+#include "gpu/gl_helpers.h"
 
 #include <string>
 
@@ -459,32 +460,38 @@ bool BrushProgramSet::initialize() {
 
     composite_shader.bindUniformBlock("bufferBrushSettings", 0, "BrushProgramSet::initialize composite");
 
-    composite_shader.use();
-    composite_shader.bindSamplerUnit("uCanvas", 0);
-    composite_shader.bindSamplerUnit("uScratch", 1);
-    composite_shader.bindSamplerUnit("uNoiseMap", 2);
+    {
+        const ScopedProgram program_scope(composite_shader.getID());
+        composite_shader.bindSamplerUnit("uCanvas", 0);
+        composite_shader.bindSamplerUnit("uScratch", 1);
+        composite_shader.bindSamplerUnit("uNoiseMap", 2);
+    }
 
     if (!filter_apply_shader.loadFromSource(composite_vert_src, filter_apply_frag_src)) {
         ENGINE_LOG("BrushProgramSet::initialize - Failed to compile filter apply shader");
         return false;
     }
     cache_filter_apply_uniforms(filter_apply_shader, &filter_apply_uniforms);
-    filter_apply_shader.use();
-    filter_apply_shader.bindSamplerUnit("uCanvas", 0);
-    filter_apply_shader.bindSamplerUnit("uFilterResult", 1);
-    filter_apply_shader.bindSamplerUnit("uFilterMask", 2);
+    {
+        const ScopedProgram program_scope(filter_apply_shader.getID());
+        filter_apply_shader.bindSamplerUnit("uCanvas", 0);
+        filter_apply_shader.bindSamplerUnit("uFilterResult", 1);
+        filter_apply_shader.bindSamplerUnit("uFilterMask", 2);
+    }
 
     if (!source_over_shader.loadFromSource(composite_vert_src, source_over_frag_src)) {
         ENGINE_LOG("BrushProgramSet::initialize - Failed to compile source-over shader");
         return false;
     }
     cache_source_over_uniforms(source_over_shader, &source_over_uniforms);
-    source_over_shader.use();
-    source_over_shader.bindSamplerUnit("uSource", 1);
-    source_over_shader.bindSamplerUnit("uDestination", 0);
-    source_over_shader.setInt("uUseSourceRectMapping", 0);
-    source_over_shader.setInt("uHasDestination", 0);
-    source_over_shader.setInt("uOutputPremul", 0);
+    {
+        const ScopedProgram program_scope(source_over_shader.getID());
+        source_over_shader.bindSamplerUnit("uSource", 1);
+        source_over_shader.bindSamplerUnit("uDestination", 0);
+        source_over_shader.setInt("uUseSourceRectMapping", 0);
+        source_over_shader.setInt("uHasDestination", 0);
+        source_over_shader.setInt("uOutputPremul", 0);
+    }
 
     return createInstanceMeshes();
 }
@@ -571,7 +578,7 @@ const SourceOverUniformLocations& BrushProgramSet::sourceOverUniforms() const {
 void BrushProgramSet::bindBrushShaderStaticUniforms(Shader& shader) {
     shader.bindUniformBlock("bufferBrushSettings", 0, "BrushProgramSet::bindBrushShaderStaticUniforms");
 
-    shader.use();
+    const ScopedProgram program_scope(shader.getID());
     shader.bindSamplerUnit("uBrushTip", 0);
     shader.bindSamplerUnit("uBrushTipArray", 1);
     shader.bindSamplerUnit("uMaskBrushTip", 2);

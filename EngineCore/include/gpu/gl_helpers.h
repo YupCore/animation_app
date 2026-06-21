@@ -306,6 +306,42 @@ private:
     GLint m_previous;
 };
 
+// Saves the current binding for `target`, binds `buffer`, and restores the
+// previous binding on destruction. Supported targets are GL_PIXEL_PACK_BUFFER,
+// GL_PIXEL_UNPACK_BUFFER, GL_ARRAY_BUFFER, and GL_UNIFORM_BUFFER.
+class ScopedBufferBinding {
+public:
+    ScopedBufferBinding(GLenum target, GLuint buffer);
+    ~ScopedBufferBinding();
+
+    ScopedBufferBinding(const ScopedBufferBinding&) = delete;
+    ScopedBufferBinding& operator=(const ScopedBufferBinding&) = delete;
+    ScopedBufferBinding(ScopedBufferBinding&& other) noexcept;
+    ScopedBufferBinding& operator=(ScopedBufferBinding&& other) noexcept;
+
+private:
+    GLenum m_target;
+    GLint m_previous;
+    bool m_active;
+};
+
+// Saves GL_CURRENT_PROGRAM, binds `program`, and restores the previous program
+// on destruction.
+class ScopedProgram {
+public:
+    explicit ScopedProgram(GLuint program);
+    ~ScopedProgram();
+
+    ScopedProgram(const ScopedProgram&) = delete;
+    ScopedProgram& operator=(const ScopedProgram&) = delete;
+    ScopedProgram(ScopedProgram&& other) noexcept;
+    ScopedProgram& operator=(ScopedProgram&& other) noexcept;
+
+private:
+    GLint m_previous;
+    bool m_active;
+};
+
 // Enables scissor test, sets the rect, and on destruction restores the
 // previous scissor enable state and the previous scissor box.
 class ScopedScissor {
@@ -376,12 +412,15 @@ private:
     bool m_active;
 };
 
-// Binds the FBO at construction and restores the default framebuffer
-// (FBO 0) at destruction. Use this at the top of a pass to make the
-// FBO the currently bound one without leaving a pass-local binding active.
+// Binds the FBO at construction and restores the previous read/draw
+// framebuffer bindings and viewport at destruction. Use this for helpers that
+// need a temporary framebuffer binding without leaking the target/viewport.
 class ScopedFramebuffer {
 public:
-    explicit ScopedFramebuffer(Framebuffer& fbo);
+    explicit ScopedFramebuffer(
+        const Framebuffer& fbo,
+        GLenum bind_mode = GL_FRAMEBUFFER,
+        bool set_viewport = true);
     ~ScopedFramebuffer();
 
     ScopedFramebuffer(const ScopedFramebuffer&) = delete;
@@ -390,7 +429,10 @@ public:
     ScopedFramebuffer& operator=(ScopedFramebuffer&& other) noexcept;
 
 private:
-    bool m_bound;
+    GLint m_prev_read_fbo;
+    GLint m_prev_draw_fbo;
+    GLint m_prev_viewport[4];
+    bool m_active;
 };
 
 // Binds the shared scratch FBO with `texture_id` attached to

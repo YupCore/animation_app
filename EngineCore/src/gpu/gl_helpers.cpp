@@ -284,7 +284,8 @@ bool GlHelpers::readFramebufferRgba8TopToBottom(
 
     const int row_bytes = (stride > 0) ? stride : w * 4;
 
-    glBindFramebuffer(GL_READ_FRAMEBUFFER, src.getID());
+    const ScopedFramebuffer read_fbo(src, GL_READ_FRAMEBUFFER, false);
+    const ScopedBufferBinding pack_buffer(GL_PIXEL_PACK_BUFFER, 0u);
     const ScopedPackAlignment pack_alignment(1);
 
     if (!scratch.ensure_size(w, h, 4)) {
@@ -321,21 +322,24 @@ bool GlHelpers::readFramebufferRgba8FlippedTopToBottom(
     // display top, GL y=h-1 holds the display bottom. After this blit,
     // glReadPixels(0, 0, w, h) returns pixels in display top-to-bottom
     // order with no per-row flip.
-    glBindFramebuffer(GL_READ_FRAMEBUFFER, src.getID());
-    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, flipped_dst.getID());
-    glBlitFramebuffer(
-        0, h,
-        w, 0,
-        0, 0,
-        w, h,
-        GL_COLOR_BUFFER_BIT,
-        GL_NEAREST);
+    const ScopedBufferBinding pack_buffer(GL_PIXEL_PACK_BUFFER, 0u);
+    {
+        const ScopedFramebuffer read_fbo(src, GL_READ_FRAMEBUFFER, false);
+        const ScopedFramebuffer draw_fbo(flipped_dst, GL_DRAW_FRAMEBUFFER, false);
+        glBlitFramebuffer(
+            0, h,
+            w, 0,
+            0, 0,
+            w, h,
+            GL_COLOR_BUFFER_BIT,
+            GL_NEAREST);
+    }
 
     // Step 2: single readback. The blit above is a GPU-side copy that
     // does not stall the CPU, so the only sync point is the readback
     // itself. Packed and strided destinations are both handled with
     // GL_PACK_ROW_LENGTH; the per-row memcpy loop is gone.
-    glBindFramebuffer(GL_READ_FRAMEBUFFER, flipped_dst.getID());
+    const ScopedFramebuffer read_flipped_fbo(flipped_dst, GL_READ_FRAMEBUFFER, false);
     const ScopedPackAlignment pack_alignment(1);
     const int row_pixels = row_bytes / 4;
     if (row_pixels != w) {
@@ -359,7 +363,8 @@ bool GlHelpers::readFramebufferFloatRgbaRect(
     if (!out || !src.isValid()) return false;
     if (width <= 0 || height <= 0) return false;
 
-    glBindFramebuffer(GL_READ_FRAMEBUFFER, src.getID());
+    const ScopedFramebuffer read_fbo(src, GL_READ_FRAMEBUFFER, false);
+    const ScopedBufferBinding pack_buffer(GL_PIXEL_PACK_BUFFER, 0u);
     const ScopedPackAlignment pack_alignment(1);
     glReadPixels(x, y, width, height, GL_RGBA, GL_FLOAT, out);
     return true;
@@ -376,7 +381,8 @@ bool GlHelpers::readFramebufferHalfFloatRgbaRect(
     if (!out || !src.isValid()) return false;
     if (width <= 0 || height <= 0) return false;
 
-    glBindFramebuffer(GL_READ_FRAMEBUFFER, src.getID());
+    const ScopedFramebuffer read_fbo(src, GL_READ_FRAMEBUFFER, false);
+    const ScopedBufferBinding pack_buffer(GL_PIXEL_PACK_BUFFER, 0u);
     const ScopedPackAlignment pack_alignment(1);
     glReadPixels(x, y, width, height, GL_RGBA, GL_HALF_FLOAT, out);
     return true;
@@ -403,6 +409,7 @@ bool GlHelpers::uploadTextureHalfFloatRgbaRect(
     if (texture.getTarget() != GL_TEXTURE_2D) return false;
     if (width <= 0 || height <= 0) return false;
 
+    const ScopedBufferBinding unpack_buffer(GL_PIXEL_UNPACK_BUFFER, 0u);
     glBindTexture(texture.getTarget(), texture.getID());
     const ScopedUnpackAlignment unpack_alignment(1);
     glTexSubImage2D(
@@ -579,6 +586,7 @@ std::vector<unsigned char> GlHelpers::readTexture2D(
             static_cast<std::size_t>(channels);
         result.resize(data_size);
 
+        const ScopedBufferBinding pack_buffer(GL_PIXEL_PACK_BUFFER, 0u);
         const ScopedPackAlignment pack_alignment(1);
         glReadPixels(
             x, y, width, height,
@@ -615,6 +623,93 @@ ScopedUnpackAlignment::ScopedUnpackAlignment(GLint alignment) {
 
 ScopedUnpackAlignment::~ScopedUnpackAlignment() {
     glPixelStorei(GL_UNPACK_ALIGNMENT, m_previous);
+}
+
+namespace {
+
+GLenum binding_enum_for_buffer_target(GLenum target) {
+    switch (target) {
+    case GL_PIXEL_PACK_BUFFER:
+        return GL_PIXEL_PACK_BUFFER_BINDING;
+    case GL_PIXEL_UNPACK_BUFFER:
+        return GL_PIXEL_UNPACK_BUFFER_BINDING;
+    case GL_ARRAY_BUFFER:
+        return GL_ARRAY_BUFFER_BINDING;
+    case GL_UNIFORM_BUFFER:
+        return GL_UNIFORM_BUFFER_BINDING;
+    default:
+        return 0;
+    }
+}
+
+} // namespace
+
+ScopedBufferBinding::ScopedBufferBinding(GLenum target, GLuint buffer)
+    : m_target(target),
+      m_previous(0),
+      m_active(false) {
+    const GLenum binding_enum = binding_enum_for_buffer_target(target);
+    if (binding_enum == 0) {
+        return;
+    }
+    glGetIntegerv(binding_enum, &m_previous);
+    glBindBuffer(target, buffer);
+    m_active = true;
+}
+
+ScopedBufferBinding::~ScopedBufferBinding() {
+    if (!m_active) {
+        return;
+    }
+    glBindBuffer(m_target, static_cast<GLuint>(m_previous));
+}
+
+ScopedBufferBinding::ScopedBufferBinding(ScopedBufferBinding&& other) noexcept
+    : m_target(other.m_target),
+      m_previous(other.m_previous),
+      m_active(other.m_active) {
+    other.m_active = false;
+}
+
+ScopedBufferBinding& ScopedBufferBinding::operator=(ScopedBufferBinding&& other) noexcept {
+    if (this != &other) {
+        this->~ScopedBufferBinding();
+        m_target = other.m_target;
+        m_previous = other.m_previous;
+        m_active = other.m_active;
+        other.m_active = false;
+    }
+    return *this;
+}
+
+ScopedProgram::ScopedProgram(GLuint program)
+    : m_previous(0),
+      m_active(true) {
+    glGetIntegerv(GL_CURRENT_PROGRAM, &m_previous);
+    glUseProgram(program);
+}
+
+ScopedProgram::~ScopedProgram() {
+    if (!m_active) {
+        return;
+    }
+    glUseProgram(static_cast<GLuint>(m_previous));
+}
+
+ScopedProgram::ScopedProgram(ScopedProgram&& other) noexcept
+    : m_previous(other.m_previous),
+      m_active(other.m_active) {
+    other.m_active = false;
+}
+
+ScopedProgram& ScopedProgram::operator=(ScopedProgram&& other) noexcept {
+    if (this != &other) {
+        this->~ScopedProgram();
+        m_previous = other.m_previous;
+        m_active = other.m_active;
+        other.m_active = false;
+    }
+    return *this;
 }
 
 ScopedScissor::ScopedScissor(int target_height, int x, int y, int w, int h)
@@ -917,32 +1012,60 @@ ScopedCommonDrawState& ScopedCommonDrawState::operator=(ScopedCommonDrawState&& 
     return *this;
 }
 
-ScopedFramebuffer::ScopedFramebuffer(Framebuffer& fbo)
-    : m_bound(false) {
+ScopedFramebuffer::ScopedFramebuffer(
+    const Framebuffer& fbo,
+    GLenum bind_mode,
+    bool set_viewport)
+    : m_prev_read_fbo(0),
+      m_prev_draw_fbo(0),
+      m_prev_viewport{0, 0, 0, 0},
+      m_active(false) {
     if (!fbo.isValid()) {
         return;
     }
-    GlHelpers::bindFramebuffer(fbo, true, GL_FRAMEBUFFER);
-    m_bound = true;
+    glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &m_prev_read_fbo);
+    glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &m_prev_draw_fbo);
+    glGetIntegerv(GL_VIEWPORT, m_prev_viewport);
+    GlHelpers::bindFramebuffer(fbo, set_viewport, bind_mode);
+    m_active = true;
 }
 
 ScopedFramebuffer::~ScopedFramebuffer() {
-    if (!m_bound) {
+    if (!m_active) {
         return;
     }
-    GlHelpers::bindDefaultFramebuffer();
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, static_cast<GLuint>(m_prev_read_fbo));
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, static_cast<GLuint>(m_prev_draw_fbo));
+    glViewport(
+        m_prev_viewport[0],
+        m_prev_viewport[1],
+        m_prev_viewport[2],
+        m_prev_viewport[3]);
 }
 
 ScopedFramebuffer::ScopedFramebuffer(ScopedFramebuffer&& other) noexcept
-    : m_bound(other.m_bound) {
-    other.m_bound = false;
+    : m_prev_read_fbo(other.m_prev_read_fbo),
+      m_prev_draw_fbo(other.m_prev_draw_fbo),
+      m_prev_viewport{
+          other.m_prev_viewport[0],
+          other.m_prev_viewport[1],
+          other.m_prev_viewport[2],
+          other.m_prev_viewport[3]},
+      m_active(other.m_active) {
+    other.m_active = false;
 }
 
 ScopedFramebuffer& ScopedFramebuffer::operator=(ScopedFramebuffer&& other) noexcept {
     if (this != &other) {
         this->~ScopedFramebuffer();
-        m_bound = other.m_bound;
-        other.m_bound = false;
+        m_prev_read_fbo = other.m_prev_read_fbo;
+        m_prev_draw_fbo = other.m_prev_draw_fbo;
+        m_prev_viewport[0] = other.m_prev_viewport[0];
+        m_prev_viewport[1] = other.m_prev_viewport[1];
+        m_prev_viewport[2] = other.m_prev_viewport[2];
+        m_prev_viewport[3] = other.m_prev_viewport[3];
+        m_active = other.m_active;
+        other.m_active = false;
     }
     return *this;
 }
