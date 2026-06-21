@@ -146,7 +146,6 @@ public:
     void setEffectResultSessionIdentity(const std::string& session_identity);
     EffectResultStore& effectResultStore() { return m_effect_result_store; }
     const EffectResultStore& effectResultStore() const { return m_effect_result_store; }
-
 private:
     EffectExecutor* m_effect_executor = nullptr;
     const EffectPackageIndex* m_effect_package_index = nullptr;

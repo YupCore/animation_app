@@ -79,6 +79,17 @@ void remove_file_if_exists(const std::string& path) {
     fs::remove(fs::path(path), ec);
 }
 
+void add_store_bytes(
+    EffectResultStoreStats* stats,
+    std::uint64_t compressed_bytes,
+    std::uint64_t uncompressed_bytes) {
+    if (!stats) {
+        return;
+    }
+    stats->bytes_written += compressed_bytes;
+    stats->uncompressed_bytes_written += uncompressed_bytes;
+}
+
 template <typename T>
 void release_vector_storage(std::vector<T>& values) {
     std::vector<T>().swap(values);
@@ -193,12 +204,31 @@ void EffectResultStore::setConfig(EffectResultStoreConfig config) {
     m_pending_reads.clear();
     m_pending_writes.clear();
     m_completed_reads.clear();
+    m_stats = EffectResultStoreStats{};
     m_stop_worker = false;
+}
+
+EffectResultStoreStats EffectResultStore::stats() const {
+    std::lock_guard<std::mutex> lock(m_mutex);
+    return m_stats;
+}
+
+void EffectResultStore::resetStats() {
+    std::lock_guard<std::mutex> lock(m_mutex);
+    const std::uint64_t current_bytes = m_stats.current_bytes;
+    const std::uint64_t peak_bytes = m_stats.peak_bytes;
+    m_stats = EffectResultStoreStats{};
+    m_stats.current_bytes = current_bytes;
+    m_stats.peak_bytes = peak_bytes;
 }
 
 bool EffectResultStore::tryLoadInto(
     const FrameCacheKey& key,
     Framebuffer& target) {
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        ++m_stats.load_requests;
+    }
     if (key.tier != FrameCacheTier::PostEffectLayer || !target.isValid()) {
         return false;
     }
@@ -233,13 +263,19 @@ bool EffectResultStore::tryLoadInto(
                 static_cast<int>(ready_read.width),
                 static_cast<int>(ready_read.height),
                 target)) {
+            std::lock_guard<std::mutex> lock(m_mutex);
+            ++m_stats.load_failures;
             return false;
         }
+        std::lock_guard<std::mutex> lock(m_mutex);
+        ++m_stats.load_hits;
         return true;
     }
 
     const std::string root = resolveRootPath();
     if (root.empty()) {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        ++m_stats.load_misses;
         return false;
     }
 
@@ -247,6 +283,10 @@ bool EffectResultStore::tryLoadInto(
     {
         std::lock_guard<std::mutex> lock(m_mutex);
         should_enqueue = m_pending_reads.insert(key_hash).second;
+        ++m_stats.load_misses;
+        if (should_enqueue) {
+            ++m_stats.load_enqueues;
+        }
     }
     if (should_enqueue) {
         Job job;
@@ -260,6 +300,10 @@ bool EffectResultStore::tryLoadInto(
 bool EffectResultStore::store(
     const FrameCacheKey& key,
     const Framebuffer& source) {
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        ++m_stats.store_requests;
+    }
     if (key.tier != FrameCacheTier::PostEffectLayer || !source.isValid()) {
         return false;
     }
@@ -309,6 +353,7 @@ bool EffectResultStore::store(
     {
         std::lock_guard<std::mutex> lock(m_mutex);
         m_pending_writes.insert(hash_frame_cache_key(key));
+        ++m_stats.store_enqueues;
     }
     enqueueJob(std::move(job));
     releaseScratchStorage();
@@ -316,6 +361,10 @@ bool EffectResultStore::store(
 }
 
 void EffectResultStore::trimToBudget() {
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        ++m_stats.trim_requests;
+    }
     enqueueJob(Job{JobKind::Trim});
 }
 
@@ -483,12 +532,13 @@ std::vector<EffectResultStore::CacheFileEntry> EffectResultStore::scanEntries(
     return entries;
 }
 
-void EffectResultStore::cleanupForBudget(
+EffectResultStore::BudgetCleanupResult EffectResultStore::cleanupForBudget(
     const std::string& root,
     std::uint64_t incoming_bytes,
     const std::string& keep_path) const {
+    BudgetCleanupResult result;
     if (m_config.max_bytes == 0u || root.empty()) {
-        return;
+        return result;
     }
 
     std::vector<CacheFileEntry> entries = scanEntries(root);
@@ -519,7 +569,11 @@ void EffectResultStore::cleanupForBudget(
         }
         total_bytes =
             (total_bytes > entry.size_bytes) ? (total_bytes - entry.size_bytes) : 0u;
+        ++result.deleted_entries;
+        result.deleted_bytes += entry.size_bytes;
     }
+    result.remaining_bytes = total_bytes;
+    return result;
 }
 
 void EffectResultStore::processLoadJob(const Job& job) {
@@ -531,18 +585,24 @@ void EffectResultStore::processLoadJob(const Job& job) {
 
     const std::string path = cachePathForKey(job.key);
     if (path.empty()) {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        ++m_stats.load_failures;
         clear_pending();
         return;
     }
 
     std::error_code ec;
     if (!fs::is_regular_file(fs::path(path), ec) || ec) {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        ++m_stats.load_failures;
         clear_pending();
         return;
     }
 
     std::ifstream in(path, std::ios::binary | std::ios::ate);
     if (!in.is_open()) {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        ++m_stats.load_failures;
         clear_pending();
         return;
     }
@@ -550,6 +610,8 @@ void EffectResultStore::processLoadJob(const Job& job) {
     if (file_size < static_cast<std::streamsize>(sizeof(EffectResultStoreHeader))) {
         in.close();
         remove_file_if_exists(path);
+        std::lock_guard<std::mutex> lock(m_mutex);
+        ++m_stats.load_failures;
         clear_pending();
         return;
     }
@@ -560,6 +622,8 @@ void EffectResultStore::processLoadJob(const Job& job) {
     if (!in || !header_matches_key(header, job.key)) {
         in.close();
         remove_file_if_exists(path);
+        std::lock_guard<std::mutex> lock(m_mutex);
+        ++m_stats.load_failures;
         clear_pending();
         return;
     }
@@ -575,6 +639,8 @@ void EffectResultStore::processLoadJob(const Job& job) {
             static_cast<std::uint64_t>((std::numeric_limits<std::size_t>::max)())) {
         in.close();
         remove_file_if_exists(path);
+        std::lock_guard<std::mutex> lock(m_mutex);
+        ++m_stats.load_failures;
         clear_pending();
         return;
     }
@@ -588,6 +654,8 @@ void EffectResultStore::processLoadJob(const Job& job) {
     if (!in || in.peek() != std::ifstream::traits_type::eof()) {
         in.close();
         remove_file_if_exists(path);
+        std::lock_guard<std::mutex> lock(m_mutex);
+        ++m_stats.load_failures;
         clear_pending();
         return;
     }
@@ -600,6 +668,8 @@ void EffectResultStore::processLoadJob(const Job& job) {
             static_cast<std::size_t>(expected_uncompressed_bytes),
             &shuffled_bytes)) {
         remove_file_if_exists(path);
+        std::lock_guard<std::mutex> lock(m_mutex);
+        ++m_stats.load_failures;
         clear_pending();
         return;
     }
@@ -614,6 +684,8 @@ void EffectResultStore::processLoadJob(const Job& job) {
             header.height,
             &ready_read.pixels_top_to_bottom)) {
         remove_file_if_exists(path);
+        std::lock_guard<std::mutex> lock(m_mutex);
+        ++m_stats.load_failures;
         clear_pending();
         return;
     }
@@ -623,6 +695,8 @@ void EffectResultStore::processLoadJob(const Job& job) {
         std::lock_guard<std::mutex> lock(m_mutex);
         m_pending_reads.erase(key_hash);
         m_completed_reads[key_hash] = std::move(ready_read);
+        m_stats.bytes_read += header.compressed_bytes;
+        m_stats.uncompressed_bytes_read += header.uncompressed_bytes;
     }
 }
 
@@ -635,6 +709,8 @@ void EffectResultStore::processStoreJob(const Job& job) {
 
     const std::string path = cachePathForKey(job.key);
     if (path.empty()) {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        ++m_stats.store_failures;
         clear_pending();
         return;
     }
@@ -645,6 +721,8 @@ void EffectResultStore::processStoreJob(const Job& job) {
             job.width,
             job.height,
             &shuffled_bytes)) {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        ++m_stats.store_failures;
         clear_pending();
         return;
     }
@@ -654,6 +732,8 @@ void EffectResultStore::processStoreJob(const Job& job) {
             shuffled_bytes.data(),
             shuffled_bytes.size(),
             &compressed_bytes)) {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        ++m_stats.store_failures;
         clear_pending();
         return;
     }
@@ -667,6 +747,11 @@ void EffectResultStore::processStoreJob(const Job& job) {
             frame_cache_key_hash_hex(job.key).c_str(),
             static_cast<unsigned long long>(entry_bytes),
             static_cast<unsigned long long>(m_config.max_bytes));
+        {
+            std::lock_guard<std::mutex> lock(m_mutex);
+            ++m_stats.budget_rejections;
+            ++m_stats.store_failures;
+        }
         clear_pending();
         return;
     }
@@ -678,11 +763,16 @@ void EffectResultStore::processStoreJob(const Job& job) {
         ENGINE_LOG_WARN(
             "EffectResultStore::store - failed to create cache dir %s",
             parent.string().c_str());
+        {
+            std::lock_guard<std::mutex> lock(m_mutex);
+            ++m_stats.store_failures;
+        }
         clear_pending();
         return;
     }
 
-    cleanupForBudget(resolveRootPath(), entry_bytes, path);
+    const BudgetCleanupResult cleanup =
+        cleanupForBudget(resolveRootPath(), entry_bytes, path);
 
     EffectResultStoreHeader header;
     header.width = job.width;
@@ -708,12 +798,29 @@ void EffectResultStore::processStoreJob(const Job& job) {
             "EffectResultStore::store - write failed key=%s path=%s",
             frame_cache_key_hash_hex(job.key).c_str(),
             path.c_str());
+        std::lock_guard<std::mutex> lock(m_mutex);
+        ++m_stats.store_failures;
+    } else {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        ++m_stats.store_writes;
+        m_stats.trim_deletions += cleanup.deleted_entries;
+        add_store_bytes(
+            &m_stats,
+            static_cast<std::uint64_t>(compressed_bytes.size()),
+            static_cast<std::uint64_t>(shuffled_bytes.size()));
+        m_stats.current_bytes = cleanup.remaining_bytes + entry_bytes;
+        m_stats.peak_bytes =
+            (std::max)(m_stats.peak_bytes, m_stats.current_bytes);
     }
     clear_pending();
 }
 
 void EffectResultStore::processTrimJob() {
-    cleanupForBudget(resolveRootPath(), 0u, std::string());
+    const BudgetCleanupResult cleanup =
+        cleanupForBudget(resolveRootPath(), 0u, std::string());
+    std::lock_guard<std::mutex> lock(m_mutex);
+    m_stats.trim_deletions += cleanup.deleted_entries;
+    m_stats.current_bytes = cleanup.remaining_bytes;
 }
 
 bool EffectResultStore::writeFile(

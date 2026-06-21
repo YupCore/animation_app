@@ -697,6 +697,62 @@ TEST(RasterPayloadStoreTest, ReadPayloadDiagnosticsSummarizesTileEncodingAndSize
     std::filesystem::remove_all(root, ec);
 }
 
+TEST(RasterPayloadStoreTest, IoStatsTrackPayloadAndProxyTraffic) {
+    const std::filesystem::path root = unique_payload_store_root();
+    AnimationAPP::RasterPayloadStore store(root.string());
+    const AnimationAPP::DrawingId drawing_id = 84u;
+    const AnimationAPP::ImageRgba8 source = make_sparse_tile_image();
+
+    ASSERT_TRUE(write_payload_image(&store, drawing_id, source));
+
+    AnimationAPP::RasterPayloadManifest manifest;
+    std::vector<AnimationAPP::RasterPayloadTilePixels> tiles;
+    ASSERT_TRUE(store.readPayloadTiles(drawing_id, &manifest, &tiles));
+
+    AnimationAPP::ImageRgba8 proxy_image;
+    proxy_image.width = source.width / 2;
+    proxy_image.height = source.height / 2;
+    proxy_image.pixels.resize(
+        static_cast<std::size_t>(proxy_image.width) *
+            static_cast<std::size_t>(proxy_image.height) * 4u,
+        127u);
+    AnimationAPP::RasterPayloadManifest proxy_manifest;
+    std::vector<AnimationAPP::RasterPayloadTilePixels> proxy_tiles;
+    ASSERT_TRUE(AnimationAPP::build_raster_payload_tiles_from_image(
+        drawing_id,
+        proxy_image,
+        &proxy_manifest,
+        &proxy_tiles));
+    ASSERT_TRUE(store.writeProxyPayloadTiles(
+        drawing_id,
+        AnimationAPP::RasterProxyLevel::Half,
+        proxy_manifest,
+        proxy_tiles));
+
+    AnimationAPP::RasterPayloadManifest loaded_proxy_manifest;
+    std::vector<AnimationAPP::RasterPayloadTilePixels> loaded_proxy_tiles;
+    ASSERT_TRUE(store.readProxyPayloadTiles(
+        drawing_id,
+        AnimationAPP::RasterProxyLevel::Half,
+        &loaded_proxy_manifest,
+        &loaded_proxy_tiles));
+
+    const AnimationAPP::RasterPayloadStoreIoStats stats = store.stats();
+    EXPECT_GE(stats.payload_write_ops, 1u);
+    EXPECT_GE(stats.payload_read_ops, 1u);
+    EXPECT_GE(stats.proxy_write_ops, 1u);
+    EXPECT_GE(stats.proxy_read_ops, 1u);
+    EXPECT_GT(stats.bytes_written, 0u);
+    EXPECT_GT(stats.bytes_read, 0u);
+    EXPECT_GT(stats.bytes_before_shuffle_written, 0u);
+    EXPECT_GT(stats.bytes_after_compression_written, 0u);
+    EXPECT_GT(stats.bytes_before_shuffle_read, 0u);
+    EXPECT_GT(stats.bytes_after_compression_read, 0u);
+
+    std::error_code ec;
+    std::filesystem::remove_all(root, ec);
+}
+
 TEST(RasterPayloadStoreTest, ClearRemovesRoot) {
     const std::filesystem::path root = unique_payload_store_root();
     AnimationAPP::RasterPayloadStore store(root.string());

@@ -51,6 +51,12 @@ namespace AnimationAPP {
         return scratch->data();
     }
 
+    std::uint64_t framebuffer_bytes(const Framebuffer& framebuffer)
+    {
+        const Texture* texture = framebuffer.getColorTexture();
+        return (texture && texture->isValid()) ? texture->getApproximateMemorySize() : 0u;
+    }
+
     } // namespace
 
     #pragma region Constructors Destructors
@@ -156,6 +162,21 @@ namespace AnimationAPP {
     PaintLayerRuntime::~PaintLayerRuntime()
     {
         shutdown();
+    }
+
+    std::uint64_t PaintLayerRuntime::approximateResidentBytes() const
+    {
+        std::uint64_t total = 0u;
+        total += framebuffer_bytes(m_paintTargets.coverage_scratch_storage);
+        total += framebuffer_bytes(m_paintTargets.color_scratch_storage);
+        total += framebuffer_bytes(m_paintTargets.buffer_a_storage);
+        total += framebuffer_bytes(m_paintTargets.buffer_b_storage);
+        total += framebuffer_bytes(m_paintTargets.canvas_sample_storage);
+        total += framebuffer_bytes(m_paintTargets.live_next_storage);
+        total += framebuffer_bytes(m_paintTargets.filter_scratch_storage);
+        total += static_cast<std::uint64_t>(m_backupPixels.size()) *
+                 static_cast<std::uint64_t>(sizeof(std::uint16_t));
+        return total;
     }
 
     #pragma region Initializers

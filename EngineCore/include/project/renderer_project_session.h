@@ -71,6 +71,11 @@ struct MissingMediaLayerSummary {
   std::string source_uri;
 };
 
+struct RendererProjectSessionMemoryStats {
+  RasterRuntimeResidencyStats residency;
+  RasterPayloadStoreIoStats payload_store;
+};
+
 class RendererProjectSession {
 public:
   RendererProjectSession() = default;
@@ -97,6 +102,12 @@ public:
   const BrushToolState &brushToolState() const { return m_brushToolState; }
   const std::string &payloadSessionIdentity() const {
     return m_payloadSessionIdentity;
+  }
+  RendererProjectSessionMemoryStats memoryStats() const {
+    return RendererProjectSessionMemoryStats{
+        m_rasterLayerRuntimes.residencyStats(),
+        m_payloadSessionStore.stats(),
+    };
   }
 
 private:
@@ -156,6 +167,7 @@ private:
       std::uint32_t width,
       std::uint32_t height,
       const std::vector<RasterTileCoord>* changed_tiles = nullptr);
+  bool enforceMemoryBudgets();
   bool flushAndReleaseEditWorkspace(DrawingId drawing_id);
   bool releaseInactiveEditWorkspaces();
   bool rebuildRuntimeViewForDocument(

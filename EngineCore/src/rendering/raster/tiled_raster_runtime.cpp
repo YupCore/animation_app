@@ -109,6 +109,19 @@ void flip_linear_rgba16_rows(
 TiledRasterRuntime::TiledRasterRuntime()
     : m_instance_id(next_tiled_runtime_instance_id()) {}
 
+std::uint64_t TiledRasterRuntime::approximateResidentBytes() const {
+    std::uint64_t total = 0u;
+    for (const RasterTileRuntime& tile : m_tiles) {
+        const Texture* texture = tile.framebuffer.getColorTexture();
+        if (texture && texture->isValid()) {
+            total += texture->getApproximateMemorySize();
+        }
+        total += static_cast<std::uint64_t>(tile.backup_linear_pixels.size()) *
+                 static_cast<std::uint64_t>(sizeof(std::uint16_t));
+    }
+    return total;
+}
+
 bool TiledRasterRuntime::initialize(int width, int height) {
     if (width <= 0 || height <= 0) {
         return false;

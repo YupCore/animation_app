@@ -494,6 +494,7 @@ bool RendererProjectSession::syncRuntimePayloadToSessionStore(
         runtime->workspace_pending_flush = false;
         runtime->last_dirty_rect = RasterIntRect{};
         log_payload_write_diagnostics(m_payloadSessionStore, drawing_id);
+        return enforceMemoryBudgets();
     }
     return wrote;
 }
@@ -523,7 +524,8 @@ bool RendererProjectSession::syncRuntimePayloadTilesToSessionStore(
     }
     const std::vector<RasterTileCoord> unique_tiles = unique_tile_coords(changed_tiles);
     if (unique_tiles.empty()) {
-        return m_payloadSessionStore.writePayloadTiles(drawing_id, manifest, {});
+        return m_payloadSessionStore.writePayloadTiles(drawing_id, manifest, {}) &&
+               enforceMemoryBudgets();
     }
     std::vector<RasterPayloadTilePixels> tiles;
     if (!export_raster_runtime_payload_tiles_rgba8(*runtime, unique_tiles, &tiles)) {
@@ -544,6 +546,7 @@ bool RendererProjectSession::syncRuntimePayloadTilesToSessionStore(
         runtime->workspace_pending_flush = false;
         runtime->last_dirty_rect = RasterIntRect{};
         log_payload_write_diagnostics(m_payloadSessionStore, drawing_id);
+        return enforceMemoryBudgets();
     }
     return wrote;
 }
@@ -586,7 +589,7 @@ bool RendererProjectSession::ensureRuntimePayloadHydratedFromSessionStore(
         return false;
     }
     runtime->payload_fully_hydrated = true;
-    return true;
+    return enforceMemoryBudgets();
 }
 
 bool RendererProjectSession::ensureRuntimePayloadRectHydratedFromSessionStore(
@@ -648,7 +651,8 @@ bool RendererProjectSession::ensureRuntimePayloadRectHydratedFromSessionStore(
         *runtime,
         manifest,
         missing_tiles,
-        /*sync_workspace=*/false);
+        /*sync_workspace=*/false) &&
+        enforceMemoryBudgets();
 }
 
 bool RendererProjectSession::ensureRuntimeProxyHydratedFromSessionStore(
@@ -720,7 +724,7 @@ bool RendererProjectSession::ensureRuntimeProxyHydratedFromSessionStore(
 
     runtime->proxy_runtimes[proxy_index] = std::move(proxy_state.tiled_runtime);
     runtime->proxy_source_revisions[proxy_index] = source_revision;
-    return true;
+    return enforceMemoryBudgets();
 }
 
 bool RendererProjectSession::hydrateCompositionFramePayloads(
@@ -754,7 +758,7 @@ bool RendererProjectSession::hydrateCompositionFramePayloads(
             return false;
         }
     }
-    return true;
+    return enforceMemoryBudgets();
 }
 
 bool RendererProjectSession::hydrateActiveWorkspacePayloadNeighborhood() {
@@ -835,6 +839,7 @@ void RendererProjectSession::primeRuntimePayloadResidencyFromSessionStore() {
             runtime->payload_fully_hydrated = true;
         }
     }
+    (void)enforceMemoryBudgets();
 }
 
 bool RendererProjectSession::deleteRuntimePayloadFromSessionStore(
@@ -957,6 +962,20 @@ bool RendererProjectSession::releaseInactiveEditWorkspaces() {
         }
     }
     return true;
+}
+
+bool RendererProjectSession::enforceMemoryBudgets() {
+    const RasterRuntimeResidencyBudget& budget =
+        m_rasterLayerRuntimes.residencyBudget();
+    if (budget.max_active_workspaces > 0u &&
+        m_rasterLayerRuntimes.residencyStats().active_workspaces >
+            budget.max_active_workspaces &&
+        !releaseInactiveEditWorkspaces()) {
+        return false;
+    }
+    DrawingId active_drawing_id = kInvalidDrawingId;
+    (void)resolve_active_raster_drawing_id(m_projectDocument, &active_drawing_id);
+    return m_rasterLayerRuntimes.enforceResidencyBudget(active_drawing_id);
 }
 
 void RendererProjectSession::shutdown()

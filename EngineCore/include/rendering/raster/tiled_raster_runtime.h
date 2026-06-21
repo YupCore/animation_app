@@ -48,6 +48,7 @@ public:
     std::uint64_t tileCoordHash() const { return m_tile_coord_hash; }
     const std::vector<RasterTileRuntime>& tiles() const { return m_tiles; }
     std::size_t tileCount() const { return m_tiles.size(); }
+    std::uint64_t approximateResidentBytes() const;
 
     const RasterTileRuntime* findTile(RasterTileCoord coord) const;
     RasterTileRuntime* findTile(RasterTileCoord coord);

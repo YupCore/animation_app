@@ -13,6 +13,21 @@
 
 namespace AnimationAPP {
 
+struct RasterRuntimeResidencyBudget {
+    std::uint32_t max_active_workspaces = 1u;
+    std::uint64_t max_full_res_bytes = 512ull * 1024ull * 1024ull;
+    std::uint64_t max_proxy_bytes = 256ull * 1024ull * 1024ull;
+};
+
+struct RasterRuntimeResidencyStats {
+    std::uint32_t active_workspaces = 0u;
+    std::uint32_t resident_full_res_tiles = 0u;
+    std::uint32_t resident_proxy_tiles = 0u;
+    std::uint64_t active_workspace_bytes = 0u;
+    std::uint64_t resident_full_res_bytes = 0u;
+    std::uint64_t resident_proxy_bytes = 0u;
+};
+
 struct RasterLayerRuntimeState {
     DrawingId drawing_id = kInvalidDrawingId;
     std::uint32_t width = 0u;
@@ -154,10 +169,19 @@ public:
     RasterLayerRuntimeLookup lookup() const;
     std::size_t bindingCount() const { return m_bindings.size(); }
     std::size_t stateCount() const { return m_runtimeStates.size(); }
+    void setResidencyBudget(const RasterRuntimeResidencyBudget& budget) {
+        m_residencyBudget = budget;
+    }
+    const RasterRuntimeResidencyBudget& residencyBudget() const {
+        return m_residencyBudget;
+    }
+    RasterRuntimeResidencyStats residencyStats() const;
+    bool enforceResidencyBudget(DrawingId protected_drawing_id = kInvalidDrawingId);
 
 private:
     std::vector<RasterLayerRuntimeState> m_runtimeStates;
     std::vector<RasterLayerBinding> m_bindings;
+    RasterRuntimeResidencyBudget m_residencyBudget;
 };
 
 bool resolve_active_raster_drawing_id(

@@ -101,6 +101,9 @@ public:
     void setHardwareCapabilities(const media::HardwareCapabilities* hardware_caps);
     void setPreferredDecodeBackend(MediaDecodeBackend backend);
     bool hasPendingMediaDecodeWork() const;
+    const EffectResultStore& effectResultStore() const {
+        return m_layer_post_processor.effectResultStore();
+    }
 
 private:
     bool renderDirect(const CompositionRenderRequest& request);

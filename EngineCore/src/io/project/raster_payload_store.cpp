@@ -1120,6 +1120,40 @@ bool RasterPayloadStore::clear() const {
     return !ec;
 }
 
+void RasterPayloadStore::recordReadStats(
+    bool proxy_payload,
+    std::size_t blob_bytes,
+    const RasterPayloadStorageDiagnostics& diagnostics) const {
+    if (proxy_payload) {
+        ++m_stats.proxy_read_ops;
+    } else {
+        ++m_stats.payload_read_ops;
+    }
+    m_stats.bytes_read += static_cast<std::uint64_t>(blob_bytes);
+    m_stats.bytes_before_shuffle_read += diagnostics.bytes_before_shuffle;
+    m_stats.bytes_after_preconditioning_read +=
+        diagnostics.bytes_after_preconditioning;
+    m_stats.bytes_after_compression_read +=
+        diagnostics.bytes_after_compression;
+}
+
+void RasterPayloadStore::recordWriteStats(
+    bool proxy_payload,
+    std::size_t blob_bytes,
+    const RasterPayloadStorageDiagnostics& diagnostics) const {
+    if (proxy_payload) {
+        ++m_stats.proxy_write_ops;
+    } else {
+        ++m_stats.payload_write_ops;
+    }
+    m_stats.bytes_written += static_cast<std::uint64_t>(blob_bytes);
+    m_stats.bytes_before_shuffle_written += diagnostics.bytes_before_shuffle;
+    m_stats.bytes_after_preconditioning_written +=
+        diagnostics.bytes_after_preconditioning;
+    m_stats.bytes_after_compression_written +=
+        diagnostics.bytes_after_compression;
+}
+
 bool RasterPayloadStore::buildTilePayloadBlob(
     const RasterPayloadManifest& manifest,
     const std::vector<RasterPayloadTilePixels>& tiles,
@@ -1190,6 +1224,7 @@ bool RasterPayloadStore::writePayloadTiles(
     diagnostics.dirty_tiles_written =
         static_cast<std::uint32_t>(tiles.size());
     m_lastWriteDiagnostics = diagnostics;
+    recordWriteStats(false, payload_bytes.size(), diagnostics);
     return true;
 }
 
@@ -1304,6 +1339,15 @@ bool RasterPayloadStore::readPayloadTiles(
             out_tiles)) {
         return false;
     }
+    RasterPayloadStorageDiagnostics diagnostics;
+    if (!read_blob_diagnostics(
+            drawing_id,
+            section.blob_bytes.data(),
+            section.blob_bytes.size(),
+            &diagnostics)) {
+        return false;
+    }
+    recordReadStats(false, section.blob_bytes.size(), diagnostics);
     out_manifest->drawing_id = drawing_id;
     return true;
 }
@@ -1387,6 +1431,15 @@ bool RasterPayloadStore::readPayloadTileList(
             out_tiles)) {
         return false;
     }
+    RasterPayloadStorageDiagnostics diagnostics;
+    if (!read_blob_diagnostics(
+            drawing_id,
+            section.blob_bytes.data(),
+            section.blob_bytes.size(),
+            &diagnostics)) {
+        return false;
+    }
+    recordReadStats(false, section.blob_bytes.size(), diagnostics);
     out_manifest->drawing_id = drawing_id;
     return true;
 }
@@ -1421,6 +1474,15 @@ bool RasterPayloadStore::readPayloadTileRect(
             out_tiles)) {
         return false;
     }
+    RasterPayloadStorageDiagnostics diagnostics;
+    if (!read_blob_diagnostics(
+            drawing_id,
+            section.blob_bytes.data(),
+            section.blob_bytes.size(),
+            &diagnostics)) {
+        return false;
+    }
+    recordReadStats(false, section.blob_bytes.size(), diagnostics);
     out_manifest->drawing_id = drawing_id;
     return true;
 }
@@ -1473,11 +1535,15 @@ bool RasterPayloadStore::readPayloadDiagnostics(
     }
     const RasterPayloadContainerSection& section =
         sections[static_cast<std::size_t>(section_index)];
-    return read_blob_diagnostics(
+    const bool ok = read_blob_diagnostics(
         drawing_id,
         section.blob_bytes.data(),
         section.blob_bytes.size(),
         out_diagnostics);
+    if (ok) {
+        recordReadStats(false, section.blob_bytes.size(), *out_diagnostics);
+    }
+    return ok;
 }
 
 bool RasterPayloadStore::writeProxyPayloadTiles(
@@ -1509,6 +1575,16 @@ bool RasterPayloadStore::writeProxyPayloadTiles(
             &payload_bytes)) {
         return false;
     }
+    const std::size_t payload_blob_bytes = payload_bytes.size();
+    RasterPayloadStorageDiagnostics diagnostics;
+    if (!read_blob_diagnostics(
+            drawing_id,
+            payload_bytes.data(),
+            payload_bytes.size(),
+            &diagnostics)) {
+        return false;
+    }
+    diagnostics.dirty_tiles_written = static_cast<std::uint32_t>(tiles.size());
 
     RasterPayloadContainerSection proxy_section;
     proxy_section.kind = RasterPayloadBlobSectionKind::ProxyPayloads;
@@ -1523,7 +1599,12 @@ bool RasterPayloadStore::writeProxyPayloadTiles(
     } else {
         sections.push_back(std::move(proxy_section));
     }
-    return write_container_sections_to_file(path, sections);
+    if (!write_container_sections_to_file(path, sections)) {
+        return false;
+    }
+    m_lastWriteDiagnostics = diagnostics;
+    recordWriteStats(true, payload_blob_bytes, diagnostics);
+    return true;
 }
 
 bool RasterPayloadStore::patchProxyPayloadTiles(
@@ -1619,6 +1700,15 @@ bool RasterPayloadStore::readProxyPayloadTiles(
             out_tiles)) {
         return false;
     }
+    RasterPayloadStorageDiagnostics diagnostics;
+    if (!read_blob_diagnostics(
+            drawing_id,
+            section.blob_bytes.data(),
+            section.blob_bytes.size(),
+            &diagnostics)) {
+        return false;
+    }
+    recordReadStats(true, section.blob_bytes.size(), diagnostics);
     out_manifest->drawing_id = drawing_id;
     return true;
 }

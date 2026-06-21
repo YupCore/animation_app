@@ -32,6 +32,13 @@ class EngineCommandHandler;
 class EffectPackageIndex;
 namespace media { struct HardwareCapabilities; }
 
+struct RendererMemoryDiagnostics {
+    RasterRuntimeResidencyStats residency;
+    RasterPayloadStoreIoStats payload_store;
+    FrameCacheStats frame_cache;
+    EffectResultStoreStats effect_result_store;
+};
+
 struct RenderFrameResult {
     enum Value {
         kUnchanged,
@@ -142,6 +149,7 @@ public:
         return m_presentation.pboRingHasPendingValidReadback();
     }
     const FrameCacheStats& frameCacheStats() const { return m_frameCache.stats(); }
+    RendererMemoryDiagnostics memoryDiagnostics() const;
 
     PaintLayerRuntime* getActivePaintLayerRuntime();
     bool setViewportCameraContext(const EngineViewportCameraContext& context);
@@ -201,6 +209,9 @@ private:
     FrameCache m_frameCache;
     FrameCacheConfig m_frameCacheConfig;
     FrameCacheStats m_lastLoggedFrameCacheStats;
+    RasterRuntimeResidencyStats m_lastLoggedResidencyStats;
+    RasterPayloadStoreIoStats m_lastLoggedPayloadStoreStats;
+    EffectResultStoreStats m_lastLoggedEffectResultStoreStats;
     ThumbnailRenderer m_thumbnailRenderer;
     RendererPresentation m_presentation;
     ViewportOverlay m_viewportOverlay;

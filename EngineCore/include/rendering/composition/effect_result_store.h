@@ -22,6 +22,27 @@ struct EffectResultStoreConfig {
     std::string session_identity;
 };
 
+struct EffectResultStoreStats {
+    std::uint64_t load_requests = 0u;
+    std::uint64_t load_hits = 0u;
+    std::uint64_t load_misses = 0u;
+    std::uint64_t load_enqueues = 0u;
+    std::uint64_t load_failures = 0u;
+    std::uint64_t store_requests = 0u;
+    std::uint64_t store_enqueues = 0u;
+    std::uint64_t store_writes = 0u;
+    std::uint64_t store_failures = 0u;
+    std::uint64_t trim_requests = 0u;
+    std::uint64_t trim_deletions = 0u;
+    std::uint64_t budget_rejections = 0u;
+    std::uint64_t bytes_read = 0u;
+    std::uint64_t bytes_written = 0u;
+    std::uint64_t uncompressed_bytes_read = 0u;
+    std::uint64_t uncompressed_bytes_written = 0u;
+    std::uint64_t current_bytes = 0u;
+    std::uint64_t peak_bytes = 0u;
+};
+
 class EffectResultStore {
 public:
     explicit EffectResultStore(EffectResultStoreConfig config = {});
@@ -34,6 +55,8 @@ public:
 
     void trimToBudget();
     void shutdown();
+    EffectResultStoreStats stats() const;
+    void resetStats();
 
 private:
     struct CacheFileEntry {
@@ -63,6 +86,12 @@ private:
         std::vector<std::uint8_t> pixels_top_to_bottom;
     };
 
+    struct BudgetCleanupResult {
+        std::uint64_t deleted_entries = 0u;
+        std::uint64_t deleted_bytes = 0u;
+        std::uint64_t remaining_bytes = 0u;
+    };
+
     void startWorkerIfNeeded();
     void stopWorker();
     void workerMain();
@@ -72,7 +101,7 @@ private:
     std::string resolveRootPath() const;
     std::string cachePathForKey(const FrameCacheKey& key) const;
     std::vector<CacheFileEntry> scanEntries(const std::string& root) const;
-    void cleanupForBudget(
+    BudgetCleanupResult cleanupForBudget(
         const std::string& root,
         std::uint64_t incoming_bytes,
         const std::string& keep_path) const;
@@ -106,6 +135,7 @@ private:
     std::unordered_set<std::uint64_t> m_pending_reads;
     std::unordered_set<std::uint64_t> m_pending_writes;
     std::unordered_map<std::uint64_t, CompletedRead> m_completed_reads;
+    EffectResultStoreStats m_stats;
     bool m_stop_worker = false;
 };
 

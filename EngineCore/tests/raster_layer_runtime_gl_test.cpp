@@ -108,4 +108,69 @@ TEST_F(RasterLayerRuntimeGlFixture, ContextRestoreRecreatesDrawingRuntime) {
     EXPECT_EQ(runtime->paint_workspace, nullptr);
 }
 
+TEST_F(RasterLayerRuntimeGlFixture, ResidencyBudgetEvictsInactiveFullResAndProxyRuntime) {
+    RasterRuntimeDocument fixture = make_raster_runtime_document({
+        {0, 2, 11u},
+        {2, 4, 12u},
+    });
+
+    AnimationAPP::RasterLayerRuntimeTable runtimes;
+    ASSERT_TRUE(runtimes.rebuild(fixture.document));
+
+    const AnimationAPP::RasterLayerRuntimeKey key_a{
+        fixture.composition_id,
+        fixture.layer_id,
+        11u,
+    };
+    const AnimationAPP::RasterLayerRuntimeKey key_b{
+        fixture.composition_id,
+        fixture.layer_id,
+        12u,
+    };
+    ASSERT_TRUE(runtimes.ensureDrawingRuntime(key_a, 16u, 16u));
+    ASSERT_TRUE(runtimes.ensureDrawingRuntime(key_b, 16u, 16u));
+
+    AnimationAPP::RasterLayerRuntimeState* runtime_a = runtimes.find(key_a);
+    AnimationAPP::RasterLayerRuntimeState* runtime_b = runtimes.find(key_b);
+    ASSERT_NE(runtime_a, nullptr);
+    ASSERT_NE(runtime_b, nullptr);
+    ASSERT_NE(runtime_a->tiled_runtime, nullptr);
+    ASSERT_NE(runtime_b->tiled_runtime, nullptr);
+    runtime_a->has_cold_store_backing = true;
+    runtime_b->has_cold_store_backing = true;
+    ASSERT_NE(runtime_a->tiled_runtime->ensureTile({0, 0}), nullptr);
+    ASSERT_NE(runtime_b->tiled_runtime->ensureTile({0, 0}), nullptr);
+
+    auto proxy = std::make_unique<AnimationAPP::TiledRasterRuntime>();
+    ASSERT_TRUE(proxy->initialize(8, 8));
+    ASSERT_NE(proxy->ensureTile({0, 0}), nullptr);
+    runtime_a->proxy_runtimes[0] = std::move(proxy);
+
+    const AnimationAPP::RasterRuntimeResidencyStats before =
+        runtimes.residencyStats();
+    EXPECT_EQ(before.resident_full_res_tiles, 2u);
+    EXPECT_EQ(before.resident_proxy_tiles, 1u);
+    EXPECT_GT(before.resident_full_res_bytes, 0u);
+    EXPECT_GT(before.resident_proxy_bytes, 0u);
+
+    AnimationAPP::RasterRuntimeResidencyBudget budget =
+        runtimes.residencyBudget();
+    budget.max_full_res_bytes =
+        runtime_b->tiled_runtime->approximateResidentBytes();
+    budget.max_proxy_bytes = 1u;
+    runtimes.setResidencyBudget(budget);
+
+    ASSERT_TRUE(runtimes.enforceResidencyBudget(12u));
+
+    const AnimationAPP::RasterRuntimeResidencyStats after =
+        runtimes.residencyStats();
+    EXPECT_EQ(after.resident_full_res_tiles, 1u);
+    EXPECT_EQ(after.resident_proxy_tiles, 0u);
+    EXPECT_LT(after.resident_full_res_bytes, before.resident_full_res_bytes);
+    EXPECT_LT(after.resident_proxy_bytes, before.resident_proxy_bytes);
+    EXPECT_EQ(runtime_a->tiled_runtime->tileCount(), 0u);
+    EXPECT_EQ(runtime_a->proxy_runtimes[0], nullptr);
+    EXPECT_EQ(runtime_b->tiled_runtime->tileCount(), 1u);
+}
+
 #endif

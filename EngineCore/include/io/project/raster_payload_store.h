@@ -36,6 +36,21 @@ struct RasterPayloadStorageDiagnostics {
     std::uint64_t bytes_after_compression = 0u;
 };
 
+struct RasterPayloadStoreIoStats {
+    std::uint64_t payload_read_ops = 0u;
+    std::uint64_t payload_write_ops = 0u;
+    std::uint64_t proxy_read_ops = 0u;
+    std::uint64_t proxy_write_ops = 0u;
+    std::uint64_t bytes_read = 0u;
+    std::uint64_t bytes_written = 0u;
+    std::uint64_t bytes_before_shuffle_read = 0u;
+    std::uint64_t bytes_before_shuffle_written = 0u;
+    std::uint64_t bytes_after_preconditioning_read = 0u;
+    std::uint64_t bytes_after_preconditioning_written = 0u;
+    std::uint64_t bytes_after_compression_read = 0u;
+    std::uint64_t bytes_after_compression_written = 0u;
+};
+
 struct RasterPayloadManifest {
     DrawingId drawing_id = kInvalidDrawingId;
     std::uint32_t width = 0u;
@@ -133,14 +148,25 @@ public:
         DrawingId drawing_id,
         RasterProxyLevel proxy_level) const;
     const RasterPayloadStorageDiagnostics* lastWriteDiagnostics() const;
+    const RasterPayloadStoreIoStats& stats() const { return m_stats; }
+    void resetStats() const { m_stats = RasterPayloadStoreIoStats{}; }
     bool hasPayload(DrawingId drawing_id) const;
     bool deletePayload(DrawingId drawing_id) const;
 
 private:
     std::filesystem::path payloadPath(DrawingId drawing_id) const;
+    void recordReadStats(
+        bool proxy_payload,
+        std::size_t blob_bytes,
+        const RasterPayloadStorageDiagnostics& diagnostics) const;
+    void recordWriteStats(
+        bool proxy_payload,
+        std::size_t blob_bytes,
+        const RasterPayloadStorageDiagnostics& diagnostics) const;
 
     std::string m_rootPath;
     mutable std::optional<RasterPayloadStorageDiagnostics> m_lastWriteDiagnostics;
+    mutable RasterPayloadStoreIoStats m_stats;
 };
 
 } // namespace AnimationAPP

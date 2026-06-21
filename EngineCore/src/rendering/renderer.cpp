@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 namespace AnimationAPP
 {
 namespace {
@@ -71,6 +72,29 @@ bool frame_cache_stats_changed(
            lhs.admission_rejections != rhs.admission_rejections;
 }
 
+bool residency_stats_changed(
+    const RasterRuntimeResidencyStats& lhs,
+    const RasterRuntimeResidencyStats& rhs) {
+    return lhs.active_workspaces != rhs.active_workspaces ||
+           lhs.resident_full_res_tiles != rhs.resident_full_res_tiles ||
+           lhs.resident_proxy_tiles != rhs.resident_proxy_tiles ||
+           lhs.active_workspace_bytes != rhs.active_workspace_bytes ||
+           lhs.resident_full_res_bytes != rhs.resident_full_res_bytes ||
+           lhs.resident_proxy_bytes != rhs.resident_proxy_bytes;
+}
+
+bool payload_store_stats_changed(
+    const RasterPayloadStoreIoStats& lhs,
+    const RasterPayloadStoreIoStats& rhs) {
+    return std::memcmp(&lhs, &rhs, sizeof(lhs)) != 0;
+}
+
+bool effect_store_stats_changed(
+    const EffectResultStoreStats& lhs,
+    const EffectResultStoreStats& rhs) {
+    return std::memcmp(&lhs, &rhs, sizeof(lhs)) != 0;
+}
+
 } // namespace
 
 Renderer::Renderer(
@@ -90,6 +114,18 @@ Renderer::Renderer(
 Renderer::~Renderer()
 {
     shutdown();
+}
+
+RendererMemoryDiagnostics Renderer::memoryDiagnostics() const
+{
+    const RendererProjectSessionMemoryStats session_stats =
+        m_projectSession.memoryStats();
+    return RendererMemoryDiagnostics{
+        session_stats.residency,
+        session_stats.payload_store,
+        m_frameCache.stats(),
+        m_compositionRenderer.effectResultStore().stats(),
+    };
 }
 
 RenderFrameResult Renderer::renderFrame(bool force_present)
@@ -494,27 +530,105 @@ void Renderer::logFrameCacheDiagnosticsIfNeeded()
         return;
     }
     const FrameCacheStats& stats = m_frameCache.stats();
-    if (!frame_cache_stats_changed(m_lastLoggedFrameCacheStats, stats)) {
-        return;
+    const bool frame_cache_changed =
+        frame_cache_stats_changed(m_lastLoggedFrameCacheStats, stats);
+
+    const RendererProjectSessionMemoryStats session_stats =
+        m_projectSession.memoryStats();
+    const bool residency_changed = residency_stats_changed(
+            m_lastLoggedResidencyStats,
+            session_stats.residency);
+    if (frame_cache_changed) {
+        ENGINE_LOG(
+            "[render.debug] frame_cache hits=%llu misses=%llu stores=%llu invalidations=%llu "
+            "evictions=%llu bytes=%llu peak_bytes=%llu evicted_bytes=%llu "
+            "live_edit_bypasses=%llu admission_attempts=%llu admission_accepts=%llu "
+            "admission_rejections=%llu",
+            static_cast<unsigned long long>(stats.hits),
+            static_cast<unsigned long long>(stats.misses),
+            static_cast<unsigned long long>(stats.stores),
+            static_cast<unsigned long long>(stats.invalidations),
+            static_cast<unsigned long long>(stats.evictions),
+            static_cast<unsigned long long>(stats.current_bytes),
+            static_cast<unsigned long long>(stats.peak_bytes),
+            static_cast<unsigned long long>(stats.evicted_bytes),
+            static_cast<unsigned long long>(stats.live_edit_bypasses),
+            static_cast<unsigned long long>(stats.admission_attempts),
+            static_cast<unsigned long long>(stats.admission_accepts),
+            static_cast<unsigned long long>(stats.admission_rejections));
+        m_lastLoggedFrameCacheStats = stats;
     }
-    ENGINE_LOG(
-        "[render.debug] frame_cache hits=%llu misses=%llu stores=%llu invalidations=%llu "
-        "evictions=%llu bytes=%llu peak_bytes=%llu evicted_bytes=%llu "
-        "live_edit_bypasses=%llu admission_attempts=%llu admission_accepts=%llu "
-        "admission_rejections=%llu",
-        static_cast<unsigned long long>(stats.hits),
-        static_cast<unsigned long long>(stats.misses),
-        static_cast<unsigned long long>(stats.stores),
-        static_cast<unsigned long long>(stats.invalidations),
-        static_cast<unsigned long long>(stats.evictions),
-        static_cast<unsigned long long>(stats.current_bytes),
-        static_cast<unsigned long long>(stats.peak_bytes),
-        static_cast<unsigned long long>(stats.evicted_bytes),
-        static_cast<unsigned long long>(stats.live_edit_bypasses),
-        static_cast<unsigned long long>(stats.admission_attempts),
-        static_cast<unsigned long long>(stats.admission_accepts),
-        static_cast<unsigned long long>(stats.admission_rejections));
-    m_lastLoggedFrameCacheStats = stats;
+    if (residency_changed) {
+        ENGINE_LOG(
+            "[render.debug] residency workspaces=%u workspace_bytes=%llu "
+            "full_res_tiles=%u full_res_bytes=%llu proxy_tiles=%u proxy_bytes=%llu",
+            session_stats.residency.active_workspaces,
+            static_cast<unsigned long long>(
+                session_stats.residency.active_workspace_bytes),
+            session_stats.residency.resident_full_res_tiles,
+            static_cast<unsigned long long>(
+                session_stats.residency.resident_full_res_bytes),
+            session_stats.residency.resident_proxy_tiles,
+            static_cast<unsigned long long>(
+                session_stats.residency.resident_proxy_bytes));
+        m_lastLoggedResidencyStats = session_stats.residency;
+    }
+    if (payload_store_stats_changed(
+            m_lastLoggedPayloadStoreStats,
+            session_stats.payload_store)) {
+        ENGINE_LOG(
+            "[render.debug] payload_store payload_reads=%llu payload_writes=%llu "
+            "proxy_reads=%llu proxy_writes=%llu bytes_read=%llu bytes_written=%llu "
+            "bytes_before_read=%llu bytes_before_written=%llu "
+            "bytes_compressed_read=%llu bytes_compressed_written=%llu",
+            static_cast<unsigned long long>(
+                session_stats.payload_store.payload_read_ops),
+            static_cast<unsigned long long>(
+                session_stats.payload_store.payload_write_ops),
+            static_cast<unsigned long long>(
+                session_stats.payload_store.proxy_read_ops),
+            static_cast<unsigned long long>(
+                session_stats.payload_store.proxy_write_ops),
+            static_cast<unsigned long long>(
+                session_stats.payload_store.bytes_read),
+            static_cast<unsigned long long>(
+                session_stats.payload_store.bytes_written),
+            static_cast<unsigned long long>(
+                session_stats.payload_store.bytes_before_shuffle_read),
+            static_cast<unsigned long long>(
+                session_stats.payload_store.bytes_before_shuffle_written),
+            static_cast<unsigned long long>(
+                session_stats.payload_store.bytes_after_compression_read),
+            static_cast<unsigned long long>(
+                session_stats.payload_store.bytes_after_compression_written));
+        m_lastLoggedPayloadStoreStats = session_stats.payload_store;
+    }
+
+    const EffectResultStoreStats effect_stats =
+        m_compositionRenderer.effectResultStore().stats();
+    if (effect_store_stats_changed(
+            m_lastLoggedEffectResultStoreStats,
+            effect_stats)) {
+        ENGINE_LOG(
+            "[render.debug] effect_store hits=%llu misses=%llu load_failures=%llu "
+            "stores=%llu store_failures=%llu trim_deletions=%llu budget_rejections=%llu "
+            "bytes_read=%llu bytes_written=%llu uncompressed_read=%llu "
+            "uncompressed_written=%llu current_bytes=%llu peak_bytes=%llu",
+            static_cast<unsigned long long>(effect_stats.load_hits),
+            static_cast<unsigned long long>(effect_stats.load_misses),
+            static_cast<unsigned long long>(effect_stats.load_failures),
+            static_cast<unsigned long long>(effect_stats.store_writes),
+            static_cast<unsigned long long>(effect_stats.store_failures),
+            static_cast<unsigned long long>(effect_stats.trim_deletions),
+            static_cast<unsigned long long>(effect_stats.budget_rejections),
+            static_cast<unsigned long long>(effect_stats.bytes_read),
+            static_cast<unsigned long long>(effect_stats.bytes_written),
+            static_cast<unsigned long long>(effect_stats.uncompressed_bytes_read),
+            static_cast<unsigned long long>(effect_stats.uncompressed_bytes_written),
+            static_cast<unsigned long long>(effect_stats.current_bytes),
+            static_cast<unsigned long long>(effect_stats.peak_bytes));
+        m_lastLoggedEffectResultStoreStats = effect_stats;
+    }
 }
 
 bool Renderer::resolveResponsivePreviewTarget(

@@ -55,6 +55,26 @@ void refresh_runtime_metadata(RasterLayerRuntimeState* runtime) {
         runtime->tiled_runtime ? static_cast<std::uint32_t>(runtime->tiled_runtime->tileCount()) : 0u;
 }
 
+std::uint64_t runtime_proxy_bytes(const RasterLayerRuntimeState& runtime) {
+    std::uint64_t total = 0u;
+    for (const auto& proxy : runtime.proxy_runtimes) {
+        if (proxy) {
+            total += proxy->approximateResidentBytes();
+        }
+    }
+    return total;
+}
+
+std::uint32_t runtime_proxy_tiles(const RasterLayerRuntimeState& runtime) {
+    std::uint32_t total = 0u;
+    for (const auto& proxy : runtime.proxy_runtimes) {
+        if (proxy) {
+            total += static_cast<std::uint32_t>(proxy->tileCount());
+        }
+    }
+    return total;
+}
+
 bool ensure_payload_runtime_dimensions(
     RasterLayerRuntimeState* runtime,
     std::uint32_t width,
@@ -599,6 +619,93 @@ bool RasterLayerRuntimeTable::releaseEditWorkspace(DrawingId drawing_id) {
     runtime->workspace_pending_flush = false;
     runtime->last_dirty_rect = RasterIntRect{};
     refresh_runtime_metadata(runtime);
+    return true;
+}
+
+RasterRuntimeResidencyStats RasterLayerRuntimeTable::residencyStats() const {
+    RasterRuntimeResidencyStats stats;
+    for (const RasterLayerRuntimeState& runtime : m_runtimeStates) {
+        if (runtime.paint_workspace) {
+            ++stats.active_workspaces;
+            stats.active_workspace_bytes +=
+                runtime.paint_workspace->approximateResidentBytes();
+        }
+        if (runtime.tiled_runtime) {
+            stats.resident_full_res_tiles +=
+                static_cast<std::uint32_t>(runtime.tiled_runtime->tileCount());
+            stats.resident_full_res_bytes +=
+                runtime.tiled_runtime->approximateResidentBytes();
+        }
+        stats.resident_proxy_tiles += runtime_proxy_tiles(runtime);
+        stats.resident_proxy_bytes += runtime_proxy_bytes(runtime);
+    }
+    return stats;
+}
+
+bool RasterLayerRuntimeTable::enforceResidencyBudget(DrawingId protected_drawing_id) {
+    auto sort_oldest_first =
+        [](RasterLayerRuntimeState* left, RasterLayerRuntimeState* right) {
+            return left->last_use_tick < right->last_use_tick;
+        };
+
+    RasterRuntimeResidencyStats stats = residencyStats();
+    if (m_residencyBudget.max_proxy_bytes != 0u &&
+        stats.resident_proxy_bytes > m_residencyBudget.max_proxy_bytes) {
+        std::vector<RasterLayerRuntimeState*> candidates;
+        candidates.reserve(m_runtimeStates.size());
+        for (RasterLayerRuntimeState& runtime : m_runtimeStates) {
+            if (runtime.drawing_id == protected_drawing_id ||
+                runtime.paint_workspace ||
+                runtime_proxy_tiles(runtime) == 0u) {
+                continue;
+            }
+            candidates.push_back(&runtime);
+        }
+        std::sort(candidates.begin(), candidates.end(), sort_oldest_first);
+        for (RasterLayerRuntimeState* runtime : candidates) {
+            for (auto& proxy : runtime->proxy_runtimes) {
+                if (proxy) {
+                    proxy->shutdown();
+                    proxy.reset();
+                }
+            }
+            std::fill(
+                runtime->proxy_source_revisions.begin(),
+                runtime->proxy_source_revisions.end(),
+                0u);
+            stats = residencyStats();
+            if (stats.resident_proxy_bytes <= m_residencyBudget.max_proxy_bytes) {
+                break;
+            }
+        }
+    }
+
+    stats = residencyStats();
+    if (m_residencyBudget.max_full_res_bytes != 0u &&
+        stats.resident_full_res_bytes > m_residencyBudget.max_full_res_bytes) {
+        std::vector<RasterLayerRuntimeState*> candidates;
+        candidates.reserve(m_runtimeStates.size());
+        for (RasterLayerRuntimeState& runtime : m_runtimeStates) {
+            if (runtime.drawing_id == protected_drawing_id ||
+                runtime.paint_workspace ||
+                !runtime.has_cold_store_backing ||
+                !runtime.tiled_runtime ||
+                runtime.tiled_runtime->tileCount() == 0u) {
+                continue;
+            }
+            candidates.push_back(&runtime);
+        }
+        std::sort(candidates.begin(), candidates.end(), sort_oldest_first);
+        for (RasterLayerRuntimeState* runtime : candidates) {
+            runtime->tiled_runtime->clear();
+            refresh_runtime_metadata(runtime);
+            stats = residencyStats();
+            if (stats.resident_full_res_bytes <=
+                m_residencyBudget.max_full_res_bytes) {
+                break;
+            }
+        }
+    }
     return true;
 }
 

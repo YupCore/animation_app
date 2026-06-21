@@ -205,6 +205,7 @@ public:
         return m_isDrawing &&
                (m_brushToolState->settings().airbrush.enabled || m_brushToolState->settings().dabsPerSecond > 0.0f);
     }
+    std::uint64_t approximateResidentBytes() const;
 private:
     RasterPaintTargets m_paintTargets;
     BrushProgramSet m_brushPrograms;
