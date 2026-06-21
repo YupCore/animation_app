@@ -146,10 +146,10 @@ class EngineLayerSnapshot {
     this.audioPan = 0,
     this.audioMuted = false,
     this.audioSolo = false,
-    this.solidR = 0,
-    this.solidG = 0,
-    this.solidB = 0,
-    this.solidA = 0,
+    this.solidR = 1,
+    this.solidG = 1,
+    this.solidB = 1,
+    this.solidA = 1,
   });
 
   final int compositionId;
@@ -446,10 +446,10 @@ class EngineLayerSnapshot {
       audioPan: audioPan.toDouble(),
       audioMuted: audioMuted,
       audioSolo: audioSolo,
-      solidR: hasSolidColor ? solidRRaw.toDouble() : 0.0,
-      solidG: hasSolidColor ? solidGRaw.toDouble() : 0.0,
-      solidB: hasSolidColor ? solidBRaw.toDouble() : 0.0,
-      solidA: hasSolidColor ? solidARaw.toDouble() : 0.0,
+      solidR: hasSolidColor ? solidRRaw.toDouble() : 1.0,
+      solidG: hasSolidColor ? solidGRaw.toDouble() : 1.0,
+      solidB: hasSolidColor ? solidBRaw.toDouble() : 1.0,
+      solidA: hasSolidColor ? solidARaw.toDouble() : 1.0,
     );
   }
 

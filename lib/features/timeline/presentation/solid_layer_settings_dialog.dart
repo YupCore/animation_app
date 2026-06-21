@@ -93,9 +93,7 @@ class _SolidLayerSettingsBodyState
     }
     _nameController.value = widgets.TextEditingValue(
       text: layer.name,
-      selection: widgets.TextSelection.collapsed(
-        offset: layer.name.length,
-      ),
+      selection: widgets.TextSelection.collapsed(offset: layer.name.length),
     );
   }
 
@@ -114,11 +112,14 @@ class _SolidLayerSettingsBodyState
         padding: const widgets.EdgeInsets.all(AppDims.gapMd),
         child: widgets.Text(
           'Solid layer not found in active composition.',
-          style: widgets.TextStyle(color: ColorScheme.of(context).mutedForeground),
+          style: widgets.TextStyle(
+            color: ColorScheme.of(context).mutedForeground,
+          ),
         ),
       );
     }
-    if (layer.id != _lastResolvedLayer?.id || layer.name != _lastResolvedLayer?.name) {
+    if (layer.id != _lastResolvedLayer?.id ||
+        layer.name != _lastResolvedLayer?.name) {
       _lastResolvedLayer = layer;
       _syncNameField(layer);
     }
@@ -170,7 +171,8 @@ class _SolidLayerSettingsBodyState
                           );
                     },
                     onTapOutside: (_) {
-                      if (!_nameCommitted && _nameController.text.trim() != layer.name) {
+                      if (!_nameCommitted &&
+                          _nameController.text.trim() != layer.name) {
                         _nameCommitted = true;
                         ref
                             .read(timelinePanelControllerProvider.notifier)
@@ -196,26 +198,26 @@ class _SolidLayerSettingsBodyState
                   },
                 ),
               ),
-              _SolidSettingsFieldRow(
-                label: 'Opacity:',
-                child: _SolidOpacityControl(
-                  value: effectiveOpacity,
-                  percentLabel: '$opacityPercent%',
-                  onChangeStart: (_) {
-                    _draftOpacity = effectiveOpacity;
-                  },
-                  onChanged: (v) {
-                    setState(() {
-                      _draftOpacity = v.value.clamp(0.0, 1.0).toDouble();
-                    });
-                  },
-                  onChangeEnd: (v) {
-                    final committed = v.value.clamp(0.0, 1.0).toDouble();
-                    _draftOpacity = null;
-                    _commitOpacity(layer, committed);
-                  },
-                ),
-              ),
+              //   _SolidSettingsFieldRow(
+              //     label: 'Opacity:',
+              //     child: _SolidOpacityControl(
+              //       value: effectiveOpacity,
+              //       percentLabel: '$opacityPercent%',
+              //       onChangeStart: (_) {
+              //         _draftOpacity = effectiveOpacity;
+              //       },
+              //       onChanged: (v) {
+              //         setState(() {
+              //           _draftOpacity = v.value.clamp(0.0, 1.0).toDouble();
+              //         });
+              //       },
+              //       onChangeEnd: (v) {
+              //         final committed = v.value.clamp(0.0, 1.0).toDouble();
+              //         _draftOpacity = null;
+              //         _commitOpacity(layer, committed);
+              //       },
+              //     ),
+              //   ),
             ],
           ),
         ),

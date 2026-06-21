@@ -258,7 +258,7 @@ void main() {
     expect(layer.solidA, closeTo(1.0, 0.0001));
   });
 
-  test('EngineLayerSnapshot defaults solid fields to zero when absent', () {
+  test('EngineLayerSnapshot defaults solid fields to opaque white when absent', () {
     final layer = EngineLayerSnapshot.fromMethodChannelMap(<String, Object>{
       'compositionId': 1,
       'id': 11,
@@ -284,9 +284,9 @@ void main() {
       'rotationDegrees': 0.0,
       'opacity': 1.0,
     });
-    expect(layer.solidR, 0.0);
-    expect(layer.solidG, 0.0);
-    expect(layer.solidB, 0.0);
-    expect(layer.solidA, 0.0);
+    expect(layer.solidR, 1.0);
+    expect(layer.solidG, 1.0);
+    expect(layer.solidB, 1.0);
+    expect(layer.solidA, 1.0);
   });
 }

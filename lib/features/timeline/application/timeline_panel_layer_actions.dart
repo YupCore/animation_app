@@ -800,12 +800,6 @@ extension TimelinePanelLayerActions on TimelinePanelController {
       return;
     }
     final before = <double>[layer.solidR, layer.solidG, layer.solidB, layer.solidA];
-    if (before[0] == rgba[0] &&
-        before[1] == rgba[1] &&
-        before[2] == rgba[2] &&
-        before[3] == rgba[3]) {
-      return;
-    }
     await ref
         .read(editorHistoryControllerProvider.notifier)
         .perform(

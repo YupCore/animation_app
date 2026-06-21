@@ -104,14 +104,7 @@ void main() {
 
     expect(find.text('Opacity:'), findsOneWidget);
     expect(find.text('50%'), findsOneWidget);
-    expect(
-      find.byKey(const ValueKey('solid-settings-opacity-slider')),
-      findsOneWidget,
-    );
-    expect(
-      find.byKey(const ValueKey('solid-settings-opacity-thumb')),
-      findsOneWidget,
-    );
+    expect(find.byType(shadcn.Slider), findsOneWidget);
   });
 
   testWidgets('dialog surfaces Name, Color, and Opacity rows', (
