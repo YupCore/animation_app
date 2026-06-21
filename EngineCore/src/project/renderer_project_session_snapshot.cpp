@@ -103,6 +103,70 @@ namespace AnimationAPP
                 static_cast<std::uint32_t>(std::ceil(frames)));
         }
 
+        std::uint32_t media_layer_duration_frames(
+            const Composition& composition,
+            const MediaLayerContent& content)
+        {
+            if (content.source_type == MediaSourceType::StaticImage) {
+                return (std::max)(1u, composition.duration_frames);
+            }
+
+            const double playback_rate = content.playback_rate > 0.0f
+                                             ? static_cast<double>(
+                                                   content.playback_rate)
+                                             : 1.0;
+            const double comp_fps = composition_fps(composition);
+            const std::uint32_t source_frames = static_cast<std::uint32_t>(
+                content.source_out_frame_exclusive > content.source_in_frame
+                    ? content.source_out_frame_exclusive -
+                          content.source_in_frame
+                    : 0u);
+            double layer_frames = static_cast<double>(source_frames);
+
+            switch (content.timing_mode) {
+            case MediaTimingMode::PreserveSourceTiming: {
+                if (comp_fps > 0.0 &&
+                    content.source_out_seconds >
+                        content.source_in_seconds) {
+                    layer_frames =
+                        ((content.source_out_seconds -
+                          content.source_in_seconds) /
+                         playback_rate) *
+                        comp_fps;
+                }
+                break;
+            }
+            case MediaTimingMode::InterpretAsFps: {
+                if (comp_fps > 0.0 && content.interpret_fps_num > 0u &&
+                    content.interpret_fps_den > 0u) {
+                    const double interpret_fps =
+                        static_cast<double>(content.interpret_fps_num) /
+                        static_cast<double>(content.interpret_fps_den);
+                    if (interpret_fps > 0.0) {
+                        layer_frames =
+                            (static_cast<double>(source_frames) /
+                             playback_rate) *
+                            (comp_fps / interpret_fps);
+                    }
+                }
+                break;
+            }
+            case MediaTimingMode::UseCompositionFps:
+            case MediaTimingMode::StretchToLayerRange:
+            default:
+                layer_frames =
+                    static_cast<double>(source_frames) / playback_rate;
+                break;
+            }
+
+            if (!std::isfinite(layer_frames) || layer_frames <= 0.0) {
+                return 1u;
+            }
+            return (std::max)(
+                1u,
+                static_cast<std::uint32_t>(std::ceil(layer_frames)));
+        }
+
     } // namespace
 
     bool RendererProjectSession::getProjectSnapshot(
@@ -229,7 +293,8 @@ namespace AnimationAPP
                     static_cast<std::uint32_t>(content->source_type);
                 summary.media_width = content->width;
                 summary.media_height = content->height;
-                summary.media_duration_frames = content->duration_frames;
+                summary.media_duration_frames =
+                    media_layer_duration_frames(*composition, *content);
                 summary.media_fps_numerator = content->source_fps_num;
                 summary.media_fps_denominator = content->source_fps_den;
                 fill_media_resolution_flags(
