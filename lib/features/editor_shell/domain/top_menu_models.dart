@@ -35,6 +35,7 @@ enum TopMenuActionId {
   saveProjectAs,
   importMediaFile,
   importMediaFolder,
+  importMediaSequence,
   preferences,
   compositionSettings,
   newComposition,
@@ -72,6 +73,7 @@ bool isTopMenuActionEnabled(
     case TopMenuActionId.saveProjectAs:
     case TopMenuActionId.importMediaFile:
     case TopMenuActionId.importMediaFolder:
+    case TopMenuActionId.importMediaSequence:
     case TopMenuActionId.compositionSettings:
     case TopMenuActionId.newComposition:
       return engineInitialized && projectReady;
@@ -168,6 +170,16 @@ List<TopMenuGroup> buildTopMenuGroups({
               label: 'Folder...',
               enabled: isTopMenuActionEnabled(
                 TopMenuActionId.importMediaFolder,
+                engineInitialized: engineInitialized,
+                projectReady: projectReady,
+                hasActiveComposition: hasActiveComposition,
+              ),
+            ),
+            TopMenuItem(
+              action: TopMenuActionId.importMediaSequence,
+              label: 'Image Sequence...',
+              enabled: isTopMenuActionEnabled(
+                TopMenuActionId.importMediaSequence,
                 engineInitialized: engineInitialized,
                 projectReady: projectReady,
                 hasActiveComposition: hasActiveComposition,

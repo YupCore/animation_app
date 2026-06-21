@@ -105,6 +105,10 @@ class TopMenuController {
               choosePlacement:
                   chooseMediaImportPlacement ?? _defaultMediaImportPlacement,
             );
+      case TopMenuActionId.importMediaSequence:
+        await _ref
+            .read(mediaImportControllerProvider.notifier)
+            .importMediaSequenceFiles();
       case TopMenuActionId.preferences:
         _ref
             .read(editorPreferencesControllerProvider.notifier)

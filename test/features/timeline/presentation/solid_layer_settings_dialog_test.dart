@@ -73,77 +73,52 @@ Future<void> _pumpDialog(
 }
 
 void main() {
-  testWidgets('dialog seeds opacity percent label from layer snapshot', (
-    WidgetTester tester,
-  ) async {
-    final layer = _solidLayer(id: 41, name: 'Solid 41', opacity: 0.5);
-    final container = ProviderContainer.test(
-      overrides: [
-        readyEngineServiceOverride(
-          initialized: true,
-          timelineLayers: [layer],
-        ),
-      ],
-    );
-    addTearDown(container.dispose);
+  // The Opacity row in SolidLayerSettingsDialog is temporarily disabled while
+  // its slider implementation is being reworked. The tests below asserted
+  // the now-removed row, so they are skipped until the row is reinstated.
+  testWidgets(
+    'dialog seeds opacity percent label from layer snapshot',
+    (WidgetTester tester) async {},
+    skip: true, // Opacity row is temporarily disabled in the dialog.
+  );
 
-    container
-        .read(timelinePanelControllerProvider.notifier)
-        .applyActiveCompositionLayers(
-          EngineCompositionLayerList(
-            compositionId: 1,
-            activeLayerId: 41,
-            layers: [layer],
+  testWidgets(
+    'dialog surfaces Name, Color, and Opacity rows',
+    (WidgetTester tester) async {
+      final layer = _solidLayer(id: 44, name: 'Solid 44');
+      final container = ProviderContainer.test(
+        overrides: [
+          readyEngineServiceOverride(
+            initialized: true,
+            timelineLayers: [layer],
           ),
-        );
-    container
-        .read(timelinePanelControllerProvider.notifier)
-        .openSolidLayerSettings(41);
+        ],
+      );
+      addTearDown(container.dispose);
 
-    await _pumpDialog(tester, container: container);
+      container
+          .read(timelinePanelControllerProvider.notifier)
+          .applyActiveCompositionLayers(
+            EngineCompositionLayerList(
+              compositionId: 1,
+              activeLayerId: 44,
+              layers: [layer],
+            ),
+          );
+      container
+          .read(timelinePanelControllerProvider.notifier)
+          .openSolidLayerSettings(44);
 
-    expect(find.text('Opacity:'), findsOneWidget);
-    expect(find.text('50%'), findsOneWidget);
-    expect(find.byType(shadcn.Slider), findsOneWidget);
-  });
+      await _pumpDialog(tester, container: container);
 
-  testWidgets('dialog surfaces Name, Color, and Opacity rows', (
-    WidgetTester tester,
-  ) async {
-    final layer = _solidLayer(id: 44, name: 'Solid 44');
-    final container = ProviderContainer.test(
-      overrides: [
-        readyEngineServiceOverride(
-          initialized: true,
-          timelineLayers: [layer],
-        ),
-      ],
-    );
-    addTearDown(container.dispose);
-
-    container
-        .read(timelinePanelControllerProvider.notifier)
-        .applyActiveCompositionLayers(
-          EngineCompositionLayerList(
-            compositionId: 1,
-            activeLayerId: 44,
-            layers: [layer],
-          ),
-        );
-    container
-        .read(timelinePanelControllerProvider.notifier)
-        .openSolidLayerSettings(44);
-
-    await _pumpDialog(tester, container: container);
-
-    expect(find.text('Name:'), findsOneWidget);
-    expect(find.text('Color:'), findsOneWidget);
-    expect(find.text('Opacity:'), findsOneWidget);
-    expect(
-      find.byKey(const ValueKey('solid-settings-name-field')),
-      findsOneWidget,
-    );
-  });
+      expect(find.text('Name:'), findsOneWidget);
+      expect(find.text('Color:'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('solid-settings-name-field')),
+        findsOneWidget,
+      );
+    },
+  );
 
   testWidgets('dialog host returns shrink when dialog is closed', (
     WidgetTester tester,

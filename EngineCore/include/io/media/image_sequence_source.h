@@ -1,19 +1,13 @@
 #pragma once
 
+#include "assets/asset_resolver.h"
+
 #include <cstddef>
 #include <cstdint>
 #include <string>
 #include <vector>
 
 namespace AnimationAPP {
-
-enum class ImageSequenceExpandResult : std::uint8_t {
-  NotSequence = 0u,
-  SingleFrameStill = 1u,
-  Sequence = 2u,
-  InvalidSequence = 3u,
-  DecodeFailed = 4u,
-};
 
 // Describes the numbered-frame template for an image sequence family. Given a
 // stem like "frame_0001.png" the parser fills:
@@ -120,32 +114,6 @@ bool detect_numbered_frame(
     const std::string& filename,
     SequencePattern* out_pattern,
     std::int64_t* out_index);
-
-// Given a single numbered frame on disk, expand to all siblings in the same
-// folder that match the detected pattern. Sorting is by numeric index, not
-// lexicographic string order. The first implementation rejects gaps in the
-// numeric run; a future gap-policy flag can relax that constraint.
-//
-// `file_path` may be a relative or absolute path; the resolved folder and
-// entries are absolute.
-//
-// Result meanings:
-// - `NotSequence`: no numbered-family candidate was found
-// - `SingleFrameStill`: numbered file exists but has no numbered siblings
-// - `Sequence`: valid contiguous numbered family; `out_source` is filled
-// - `InvalidSequence`: numbered-family siblings exist but the family violates
-//   phase 4 rules, such as gaps
-// - `DecodeFailed`: the anchor image could not be decoded for dimensions
-ImageSequenceExpandResult expand_sequence_from_file_detailed(
-    const std::string& file_path,
-    ImageSequenceSource* out_source);
-
-inline bool expand_sequence_from_file(
-    const std::string& file_path,
-    ImageSequenceSource* out_source) {
-  return expand_sequence_from_file_detailed(file_path, out_source) ==
-         ImageSequenceExpandResult::Sequence;
-}
 
 // Scan `folder_path` for regular files and group them into numbered
 // sequences. Each returned source passes `isValid()`. Unrelated files (no

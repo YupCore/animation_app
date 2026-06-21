@@ -1,6 +1,5 @@
 #include "io/media/image_sequence_source.h"
 
-#include "assets/asset_resolver.h"
 #include "io/media/media_importer.h"
 #include "io/media/media_probe.h"
 #include "common/log.h"
@@ -15,7 +14,6 @@
 #include <filesystem>
 #include <system_error>
 #include <utility>
-#include <cstdio>
 #include <vector>
 
 extern "C" {
@@ -27,8 +25,6 @@ namespace fs = std::filesystem;
 namespace AnimationAPP {
 
 namespace {
-
-constexpr std::size_t kMaxPatternBuffer = 256u;
 
 bool is_digit_byte(char c) {
   return c >= '0' && c <= '9';
@@ -69,33 +65,6 @@ AssetFileRevision read_file_revision(const fs::path& path) {
   return rev;
 }
 
-std::string pattern_to_filename(
-    const SequencePattern& pattern,
-    std::int64_t index) {
-  if (pattern.padding == 0u || pattern.padding > 32u) {
-    return std::string();
-  }
-  const std::string ffmpeg_pattern = pattern.toFfmpegPattern();
-  if (ffmpeg_pattern.empty()) {
-    return std::string();
-  }
-  std::vector<char> buffer(ffmpeg_pattern.size() + 32u, '\0');
-  // av_get_frame_filename uses a printf-style format; this is the standard
-  // FFmpeg way to materialize a numbered filename from a %0nd pattern.
-  // The return value is 0 on success and negative on format error; it does
-  // not report the number of bytes written.
-  const int result = av_get_frame_filename(
-      buffer.data(), static_cast<int>(buffer.size()),
-      ffmpeg_pattern.c_str(), static_cast<int>(index));
-  if (result < 0) {
-    return std::string();
-  }
-  if (buffer[0] == '\0') {
-    return std::string();
-  }
-  return std::string(buffer.data());
-}
-
 }  // namespace
 
 std::string SequencePattern::toFfmpegPattern() const {
@@ -105,7 +74,7 @@ std::string SequencePattern::toFfmpegPattern() const {
   if (padding > 32u) {
     return std::string();
   }
-  char format_buffer[kMaxPatternBuffer] = {};
+  char format_buffer[256] = {};
   std::snprintf(format_buffer, sizeof(format_buffer), "%%0%ud%s",
                 static_cast<unsigned>(padding), suffix.c_str());
   return prefix + std::string(format_buffer) + extension;
@@ -118,10 +87,10 @@ std::string SequencePattern::toDisplayString() const {
   if (padding > 32u) {
     return std::string();
   }
-  char format_buffer[kMaxPatternBuffer] = {};
+  char format_buffer[256] = {};
   std::snprintf(format_buffer, sizeof(format_buffer), "%%0%uld%s",
                 static_cast<unsigned>(padding), suffix.c_str());
-  char buffer[kMaxPatternBuffer] = {};
+  char buffer[256] = {};
   std::snprintf(buffer, sizeof(buffer), format_buffer,
                 static_cast<long long>(first_index));
   return prefix + std::string(buffer) + extension;
@@ -205,162 +174,6 @@ bool filename_is_supported_still_image(const std::string& filename) {
     return false;
   }
   return ff_guess_image_filename(filename);
-}
-
-ImageSequenceExpandResult expand_sequence_from_file_detailed(
-    const std::string& file_path,
-    ImageSequenceSource* out_source) {
-  if (file_path.empty() || !out_source) {
-    return ImageSequenceExpandResult::NotSequence;
-  }
-  std::error_code ec;
-  fs::path absolute_path = fs::absolute(file_path, ec);
-  if (ec || absolute_path.empty()) {
-    absolute_path = fs::path(file_path);
-  }
-  ec.clear();
-  if (!fs::is_regular_file(absolute_path, ec) || ec) {
-    return ImageSequenceExpandResult::NotSequence;
-  }
-  const std::string filename = absolute_path.filename().string();
-  SequencePattern pattern;
-  std::int64_t anchor_index = 0;
-  if (!detect_numbered_frame(filename, &pattern, &anchor_index)) {
-    return ImageSequenceExpandResult::NotSequence;
-  }
-  if (!pattern.isValid()) {
-    return ImageSequenceExpandResult::NotSequence;
-  }
-  if (!ff_guess_image_filename(filename)) {
-    return ImageSequenceExpandResult::NotSequence;
-  }
-  const fs::path folder = absolute_path.parent_path();
-  pattern.first_index = anchor_index;
-  pattern.last_index = anchor_index;
-
-  // Probe a single frame to pick up width/height. The rest of the sequence
-  // is expected to share the same dimensions; we do not assert that here.
-  ImageRgba8 sample;
-  if (!read_image_rgba8(absolute_path.string().c_str(), &sample)) {
-    ENGINE_LOG_WARN(
-        "ImageSequenceSource::expand_sequence_from_file - sample frame decode failed path=%s",
-        absolute_path.string().c_str());
-    return ImageSequenceExpandResult::DecodeFailed;
-  }
-  if (sample.width <= 0 || sample.height <= 0) {
-    return ImageSequenceExpandResult::DecodeFailed;
-  }
-
-  ImageSequenceSource source;
-  source.pattern = pattern;
-  source.folder_path = folder.lexically_normal().string();
-  source.width = static_cast<std::uint32_t>(sample.width);
-  source.height = static_cast<std::uint32_t>(sample.height);
-
-  // Walk down from the anchor; the lower bound is 0 or the lowest index
-  // whose filename materialises and exists on disk.
-  std::int64_t low = anchor_index;
-  while (true) {
-    const std::string candidate_name = pattern_to_filename(pattern, low);
-    if (candidate_name.empty()) {
-      break;
-    }
-    const fs::path candidate_path = folder / candidate_name;
-    std::error_code local_ec;
-    const bool exists =
-        fs::is_regular_file(candidate_path, local_ec) && !local_ec;
-    if (!exists) {
-      if (low == anchor_index) {
-        // The anchor must exist. Its path was already validated above, so
-        // a mismatch here means av_get_frame_filename produced a different
-        // string (e.g. the file has a different case) and the source
-        // cannot be expanded deterministically.
-        return ImageSequenceExpandResult::InvalidSequence;
-      }
-      ++low;  // step back to the last valid index
-      break;
-    }
-    if (low == 0) {
-      break;
-    }
-    --low;
-  }
-  // Walk up from the anchor+1.
-  std::int64_t high = anchor_index + 1;
-  while (true) {
-    const std::string candidate_name = pattern_to_filename(pattern, high);
-    if (candidate_name.empty()) {
-      break;
-    }
-    const fs::path candidate_path = folder / candidate_name;
-    std::error_code local_ec;
-    const bool exists =
-        fs::is_regular_file(candidate_path, local_ec) && !local_ec;
-    if (!exists) {
-      break;
-    }
-    ++high;
-  }
-  // Phase 4 rejects gaps. Scan the folder for any other sibling matching
-  // the same pattern; if the contiguous range we found is not the full
-  // family, fail rather than silently drop frames.
-  std::error_code folder_ec;
-  const fs::directory_iterator iter(folder, folder_ec);
-  if (!folder_ec) {
-    for (const auto& entry : iter) {
-      std::error_code entry_ec;
-      if (!entry.is_regular_file(entry_ec) || entry_ec) {
-        continue;
-      }
-      const std::string filename = entry.path().filename().string();
-      if (!ff_guess_image_filename(filename)) {
-        continue;
-      }
-      SequencePattern other_pattern;
-      std::int64_t other_index = 0;
-      if (!detect_numbered_frame(filename, &other_pattern, &other_index)) {
-        continue;
-      }
-      if (other_pattern.prefix != pattern.prefix ||
-          other_pattern.suffix != pattern.suffix ||
-          other_pattern.extension != pattern.extension ||
-          other_pattern.padding != pattern.padding) {
-        continue;
-      }
-      if (other_index < low || other_index >= high) {
-        // A sibling exists outside our contiguous range. Phase 4 policy
-        // rejects the import so the user is not surprised by missing
-        // frames later.
-        return ImageSequenceExpandResult::InvalidSequence;
-      }
-    }
-  }
-  const std::int64_t count = high - low;
-  if (count <= 0) {
-    return ImageSequenceExpandResult::InvalidSequence;
-  }
-  if (count == 1) {
-    return ImageSequenceExpandResult::SingleFrameStill;
-  }
-  source.pattern.first_index = low;
-  source.pattern.last_index = high - 1;
-  source.entries.reserve(static_cast<std::size_t>(count));
-  for (std::int64_t index = low; index < high; ++index) {
-    const std::string candidate_name = pattern_to_filename(pattern, index);
-    const fs::path candidate_path = folder / candidate_name;
-    const AssetFileRevision rev = read_file_revision(candidate_path);
-    ImageSequenceEntry entry;
-    entry.index = index;
-    entry.path = candidate_path.lexically_normal().string();
-    entry.size_bytes = rev.size_bytes;
-    entry.mtime_ns = rev.mtime_ns;
-    source.entries.push_back(std::move(entry));
-  }
-  if (!source.isValid()) {
-    return ImageSequenceExpandResult::InvalidSequence;
-  }
-  *out_source = std::move(source);
-  return ImageSequenceExpandResult::Sequence;
 }
 
 std::vector<ImageSequenceSource> scan_folder_sequences(

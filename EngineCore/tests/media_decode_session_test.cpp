@@ -319,12 +319,11 @@ TEST(MediaDecodeSessionTest, ReadImageSequenceFrameDecodesRequestedEntry) {
         write_png(folder / name, make_solid(8, 6, 10 * i, 20, 30)).empty());
   }
 
-  AnimationAPP::ImageSequenceSource source;
-  ASSERT_EQ(
-      AnimationAPP::expand_sequence_from_file_detailed(
-          (folder / "shot_0001.png").string(),
-          &source),
-      AnimationAPP::ImageSequenceExpandResult::Sequence);
+  const auto sources = AnimationAPP::scan_folder_sequences(folder.string());
+  ASSERT_EQ(sources.size(), 1u);
+  const AnimationAPP::ImageSequenceSource& source = sources.front();
+  ASSERT_TRUE(source.isValid());
+  ASSERT_GE(source.entries.size(), 3u);
 
   AnimationAPP::ImageRgba8 decoded;
   ASSERT_TRUE(

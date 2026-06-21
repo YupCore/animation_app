@@ -1040,6 +1040,46 @@ ParseMediaImportFolderParams(const flutter::EncodableMap &map,
   return true;
 }
 
+static bool ParseMediaImportFilesParams(
+    const flutter::EncodableMap &map, const char *context,
+    EngineMediaImportFilesParams *out_params,
+    std::vector<std::string> *out_paths, std::string *error) {
+  if (!out_paths) {
+    *error = std::string(context) + " parser output storage missing";
+    return false;
+  }
+  EngineMediaImportFilesParams params =
+      engine_media_import_files_params_defaults_v1();
+  const auto paths_iter = map.find(flutter::EncodableValue("paths"));
+  if (paths_iter == map.end() || paths_iter->second.IsNull()) {
+    *error = std::string(context) + " expects field 'paths' (string list)";
+    return false;
+  }
+  const auto *paths_list = std::get_if<flutter::EncodableList>(&paths_iter->second);
+  if (!paths_list || paths_list->empty()) {
+    *error = std::string(context) + " field 'paths' must be a non-empty list";
+    return false;
+  }
+  out_paths->clear();
+  out_paths->reserve(paths_list->size());
+  for (const flutter::EncodableValue &value : *paths_list) {
+    const auto *str = std::get_if<std::string>(&value);
+    if (!str || str->empty()) {
+      *error = std::string(context) + " field 'paths' must contain only non-empty strings";
+      out_paths->clear();
+      return false;
+    }
+    out_paths->push_back(*str);
+  }
+  if (!ReadOptionalUint32AllowZero(map, "compositionId", context,
+                                   &params.composition_id, error)) {
+    return false;
+  }
+  params.path_count = static_cast<uint32_t>(out_paths->size());
+  *out_params = params;
+  return true;
+}
+
 static bool ParseImportedMediaRemoveParams(
     const flutter::EncodableMap &map, const char *context,
     EngineImportedMediaRemoveParams *out_params, std::string *out_primary_uri,
@@ -5192,6 +5232,83 @@ void EnginePlugin::HandleLifecycleCall(
       engine_release_imported_media_batch(&batch);
       FinishEngineStatusError(result.get(), "IMPORT_MEDIA_FOLDER_FAILED",
                               "engine_import_media_folder", status);
+      return;
+    }
+    const flutter::EncodableList imported_media = ImportedMediaBatchList(batch);
+    engine_release_imported_media_batch(&batch);
+    result->Success(flutter::EncodableValue(flutter::EncodableMap{
+        {flutter::EncodableValue("statusCode"),
+         flutter::EncodableValue(static_cast<int>(ENGINE_STATUS_OK))},
+        {flutter::EncodableValue("importedMedia"),
+         flutter::EncodableValue(imported_media)},
+        {flutter::EncodableValue("projectSnapshot"),
+         flutter::EncodableValue(ProjectSnapshotMap(
+             snapshot, compositions, imported_media_batch, missing_media))},
+    }));
+    engine_release_imported_media_batch(&imported_media_batch);
+    engine_release_missing_media_batch(&missing_media);
+
+  } else if (name == "importMediaFiles") {
+    const auto *args = std::get_if<flutter::EncodableMap>(call.arguments());
+    if (!args) {
+      result->Error("BAD_ARGS", "importMediaFiles expects a map");
+      return;
+    }
+    if (!engine_) {
+      result->Error("IMPORT_MEDIA_FILES_FAILED", "missing engine instance");
+      return;
+    }
+
+    EngineMediaImportFilesParams params{};
+    std::vector<std::string> paths_storage;
+    std::vector<const char *> path_pointers;
+    std::string parse_error;
+    if (!ParseMediaImportFilesParams(*args, "importMediaFiles", &params,
+                                     &paths_storage, &parse_error)) {
+      result->Error("BAD_ARGS", parse_error);
+      return;
+    }
+    path_pointers.reserve(paths_storage.size());
+    for (const std::string &path : paths_storage) {
+      path_pointers.push_back(path.c_str());
+    }
+    params.paths = path_pointers.empty() ? nullptr : path_pointers.data();
+
+    EngineStatus status = ENGINE_STATUS_OK;
+    EngineImportedMediaBatch batch = engine_imported_media_batch_defaults_v1();
+    EngineProjectSnapshot snapshot = engine_project_snapshot_defaults_v1();
+    std::vector<EngineCompositionSummary> compositions;
+    EngineImportedMediaBatch imported_media_batch =
+        engine_imported_media_batch_defaults_v1();
+    EngineMissingMediaBatch missing_media =
+        engine_missing_media_batch_defaults_v1();
+    try {
+      RunEngineTaskSync([this, &params, &status, &batch, &snapshot,
+                         &compositions, &imported_media_batch,
+                         &missing_media]() {
+        if (!engine_) {
+          status = ENGINE_STATUS_INVALID_HANDLE;
+          return;
+        }
+        status = engine_import_media_files(engine_, &params, &batch);
+        if (status != ENGINE_STATUS_OK) {
+          return;
+        }
+        status = ReadProjectSnapshotFromEngine(
+            engine_, &snapshot, &compositions, &imported_media_batch,
+            &missing_media);
+      });
+    } catch (const std::exception &e) {
+      engine_release_imported_media_batch(&batch);
+      engine_release_imported_media_batch(&imported_media_batch);
+      engine_release_missing_media_batch(&missing_media);
+      result->Error("IMPORT_MEDIA_FILES_FAILED", e.what());
+      return;
+    }
+    if (status != ENGINE_STATUS_OK) {
+      engine_release_imported_media_batch(&batch);
+      FinishEngineStatusError(result.get(), "IMPORT_MEDIA_FILES_FAILED",
+                              "engine_import_media_files", status);
       return;
     }
     const flutter::EncodableList imported_media = ImportedMediaBatchList(batch);

@@ -1,7 +1,5 @@
 #pragma once
 
-#include "io/media/image_sequence_source.h"
-
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -14,6 +12,9 @@ namespace AnimationAPP {
 enum class MediaProbeKind : std::uint8_t {
   Unknown = 0u,
   StaticImage = 1u,
+  // ImageSequence is reserved for the folder / multi-file probe path; the
+  // single-file probe never reports this kind, since sequence detection
+  // requires inspecting siblings.
   ImageSequence = 2u,
   Video = 3u,
   Audio = 4u,
@@ -35,13 +36,13 @@ inline bool is_supported_media_probe_kind(MediaProbeKind kind) {
 // Result returned by a single media probe. The `kind` field drives how the
 // caller should interpret the rest of the struct:
 //   - StaticImage: one frame, `width`/`height` are populated, fps fields stay 0.
-//   - ImageSequence: same as StaticImage plus `sequence.entries` filled and
-//     `sequence.pattern` describing the numbered family.
 //   - Video: width/height, source_fps_*, and duration fields populated.
+//   - Audio: audio sample-rate/channel-count/audio-duration are populated;
+//     width/height are zero.
 //
-// `isValid()` returns true only when `kind` is one of the three supported
-// kinds. `stream_index` is the AVStream index used as the best video stream
-// or selected stream for the returned source kind. For audio probes, the
+// `isValid()` returns true only when `kind` is one of the supported kinds.
+// `stream_index` is the AVStream index used as the best video stream or
+// selected stream for the returned source kind. For audio probes, the
 // sample-rate/channel-count/audio-duration fields are populated instead of
 // width/height.
 struct MediaProbeResult {
@@ -65,9 +66,6 @@ struct MediaProbeResult {
   std::uint32_t audio_channel_count = 0u;
   double audio_duration_seconds = 0.0;
 
-  // Only populated when `kind == ImageSequence`. Members are empty otherwise.
-  ImageSequenceSource sequence;
-
   bool isValid() const {
     if (!is_supported_media_probe_kind(kind)) {
       return false;
@@ -79,9 +77,9 @@ struct MediaProbeResult {
   }
 };
 
-// Probe a media file at `path`. For image files, FFmpeg opens the file
-// directly; for image sequences the probe is upgraded by re-running
-// `expand_sequence_from_file` once the static-image kind is detected.
+// Probe a media file at `path`. Sequence detection is intentionally not part
+// of this function; callers that need it must drive a folder or multi-file
+// path instead.
 //
 // Returns a result with `kind == MediaProbeKind::Unknown` on any failure:
 // missing file, unsupported format, no usable video stream, or unreadable
@@ -110,10 +108,5 @@ bool is_supported_image_extension(const char* extension);
 // against the supported still-image list. Paths with no extension return
 // false. The check never touches the filesystem.
 bool path_has_supported_image_extension(const std::string& path);
-
-// True when the file name has the printf-style `%d` / `%0nd` numbered frame
-// pattern FFmpeg uses to demux image sequences. Thin wrapper over
-// `av_filename_number_test`.
-bool filename_is_numbered_sequence_pattern(const std::string& path);
 
 }  // namespace AnimationAPP

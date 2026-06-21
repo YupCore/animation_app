@@ -124,6 +124,7 @@ typedef struct {
 #define ENGINE_LAYER_CREATE_PARAMS_VERSION_1 1u
 #define ENGINE_MEDIA_IMPORT_FILE_PARAMS_VERSION_1 1u
 #define ENGINE_MEDIA_IMPORT_FOLDER_PARAMS_VERSION_1 1u
+#define ENGINE_MEDIA_IMPORT_FILES_PARAMS_VERSION_1 1u
 #define ENGINE_PAINT_LAYER_IMPORT_FILE_PARAMS_VERSION_1 1u
 #define ENGINE_PAINT_LAYER_IMPORT_FOLDER_PARAMS_VERSION_1 1u
 #define ENGINE_IMPORTED_MEDIA_SUMMARY_VERSION_1 1u
@@ -645,6 +646,16 @@ typedef struct {
   uint64_t reserved2;
 } EngineMediaImportFolderParams;
 
+typedef struct {
+  uint32_t struct_size;
+  uint32_t version;
+  uint32_t composition_id;
+  uint32_t path_count;
+  const char *const *paths;
+  uint64_t reserved0;
+  uint64_t reserved1;
+} EngineMediaImportFilesParams;
+
 static inline EngineMediaImportFolderParams
 engine_media_import_folder_params_defaults_v1(void) {
   EngineMediaImportFolderParams params = {0};
@@ -655,6 +666,19 @@ engine_media_import_folder_params_defaults_v1(void) {
   params.folder_path = NULL;
   params.reserved1 = 0u;
   params.reserved2 = 0u;
+  return params;
+}
+
+static inline EngineMediaImportFilesParams
+engine_media_import_files_params_defaults_v1(void) {
+  EngineMediaImportFilesParams params = {0};
+  params.struct_size = (uint32_t)sizeof(EngineMediaImportFilesParams);
+  params.version = ENGINE_MEDIA_IMPORT_FILES_PARAMS_VERSION_1;
+  params.composition_id = 0u;
+  params.path_count = 0u;
+  params.paths = NULL;
+  params.reserved0 = 0u;
+  params.reserved1 = 0u;
   return params;
 }
 
@@ -2214,6 +2238,10 @@ engine_create_solid_layer(void *handle,
 EngineStatus engine_import_media_file(void *handle,
                                       const EngineMediaImportFileParams *params,
                                       EngineImportedMediaBatch *out_batch);
+EngineStatus
+engine_import_media_files(void *handle,
+                          const EngineMediaImportFilesParams *params,
+                          EngineImportedMediaBatch *out_batch);
 EngineStatus
 engine_import_media_folder(void *handle,
                            const EngineMediaImportFolderParams *params,

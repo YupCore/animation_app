@@ -16,14 +16,18 @@
 #include "rendering/visual_transform.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstring>
 #include <filesystem>
 #include <limits>
+#include <system_error>
 #include <utility>
 
 namespace AnimationAPP {
 namespace {
+
+namespace fs = std::filesystem;
 
 std::uint64_t hash_asset_revision(const AssetFileRevision &revision) {
   if (!revision.valid) {
@@ -1273,17 +1277,6 @@ bool RendererProjectSession::importMediaFile(
   if (!probe.isValid()) {
     return false;
   }
-  if (probe.kind == MediaProbeKind::ImageSequence) {
-    ImportedMediaSource source;
-    if (!build_sequence_import(*composition, probe.sequence, &source)) {
-      return false;
-    }
-    if (ImportedMediaSource *stored = append_imported_media_if_missing(
-            m_projectDocument, std::move(source))) {
-      out_sources->push_back(*stored);
-    }
-    return true;
-  }
   if (probe.kind == MediaProbeKind::StaticImage ||
       probe.kind == MediaProbeKind::Video) {
     ImportedMediaSource visual_source;
@@ -1303,6 +1296,166 @@ bool RendererProjectSession::importMediaFile(
     if (ImportedMediaSource *stored = append_imported_media_if_missing(
             m_projectDocument, std::move(audio_source))) {
       out_sources->push_back(*stored);
+    }
+  }
+  return !out_sources->empty();
+}
+
+bool RendererProjectSession::importMediaFiles(
+    std::uint32_t composition_id, const std::vector<std::string> &paths,
+    std::vector<ImportedMediaSource> *out_sources) {
+  if (!m_hasActiveProject || !out_sources) {
+    return false;
+  }
+  out_sources->clear();
+  const Composition *composition =
+      resolve_import_composition(m_projectDocument, composition_id);
+  if (!composition) {
+    return false;
+  }
+
+  // Group the user-selected paths by numbered-frame pattern (prefix+suffix
+  // +extension+padding). Any path that is not a recognized image or has no
+  // numeric run becomes a singleton that goes through the per-file probe.
+  struct NumberedItem {
+    std::int64_t index;
+    std::string path;
+  };
+  struct NumberedGroup {
+    SequencePattern pattern;
+    std::vector<NumberedItem> items;
+  };
+  std::vector<NumberedGroup> numbered_groups;
+  std::vector<std::string> standalone_paths;
+  for (const std::string &path : paths) {
+    if (path.empty()) {
+      continue;
+    }
+    SequencePattern pattern;
+    std::int64_t index = 0;
+    const bool numbered = detect_numbered_frame(path, &pattern, &index);
+    if (!numbered || !pattern.isValid()) {
+      standalone_paths.push_back(path);
+      continue;
+    }
+    bool placed = false;
+    for (auto &group : numbered_groups) {
+      if (group.pattern.prefix == pattern.prefix &&
+          group.pattern.suffix == pattern.suffix &&
+          group.pattern.extension == pattern.extension &&
+          group.pattern.padding == pattern.padding) {
+        group.items.push_back({index, path});
+        placed = true;
+        break;
+      }
+    }
+    if (!placed) {
+      NumberedGroup group;
+      group.pattern = pattern;
+      group.items.push_back({index, path});
+      numbered_groups.push_back(std::move(group));
+    }
+  }
+
+  auto push_source = [&](ImportedMediaSource &&source) {
+    if (ImportedMediaSource *stored = append_imported_media_if_missing(
+            m_projectDocument, std::move(source))) {
+      out_sources->push_back(*stored);
+    }
+  };
+
+  for (auto &group : numbered_groups) {
+    std::sort(group.items.begin(), group.items.end(),
+              [](const NumberedItem &lhs, const NumberedItem &rhs) {
+                return lhs.index < rhs.index;
+              });
+    // Require a strictly contiguous, gap-free run for sequence import.
+    // Anything that doesn't meet that bar (single file, gapped selection)
+    // falls back to standalone import so user selection always succeeds.
+    bool contiguous = true;
+    for (std::size_t i = 1u; i < group.items.size(); ++i) {
+      if (group.items[i].index != group.items[i - 1u].index + 1) {
+        contiguous = false;
+        break;
+      }
+    }
+    if (!contiguous || group.items.size() < 2u) {
+      for (const auto &item : group.items) {
+        standalone_paths.push_back(item.path);
+      }
+      continue;
+    }
+    ImageSequenceSource sequence;
+    sequence.folder_path =
+        fs::path(group.items.front().path).parent_path()
+            .lexically_normal()
+            .string();
+    sequence.pattern = group.pattern;
+    sequence.pattern.first_index = group.items.front().index;
+    sequence.pattern.last_index = group.items.back().index;
+    for (const auto &item : group.items) {
+      const fs::path file_path(item.path);
+      std::error_code ec;
+      AssetFileRevision rev;
+      rev.valid = fs::is_regular_file(file_path, ec) && !ec;
+      if (rev.valid) {
+        const auto size = fs::file_size(file_path, ec);
+        if (!ec) {
+          rev.size_bytes = static_cast<std::uint64_t>(size);
+        }
+        const auto mtime = fs::last_write_time(file_path, ec);
+        if (!ec) {
+          rev.mtime_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
+                             mtime.time_since_epoch())
+                             .count();
+        }
+      }
+      ImageSequenceEntry entry;
+      entry.index = item.index;
+      entry.path = file_path.lexically_normal().string();
+      entry.size_bytes = rev.size_bytes;
+      entry.mtime_ns = rev.mtime_ns;
+      sequence.entries.push_back(std::move(entry));
+    }
+    ImageRgba8 sample;
+    if (!read_image_rgba8(sequence.entries.front().path.c_str(), &sample) ||
+        sample.width <= 0 || sample.height <= 0) {
+      // Cannot establish dimensions; treat each entry as standalone.
+      for (const auto &item : group.items) {
+        standalone_paths.push_back(item.path);
+      }
+      continue;
+    }
+    sequence.width = static_cast<std::uint32_t>(sample.width);
+    sequence.height = static_cast<std::uint32_t>(sample.height);
+    if (!sequence.isValid()) {
+      for (const auto &item : group.items) {
+        standalone_paths.push_back(item.path);
+      }
+      continue;
+    }
+    ImportedMediaSource source;
+    if (build_sequence_import(*composition, sequence, &source)) {
+      push_source(std::move(source));
+    }
+  }
+
+  for (const std::string &path : standalone_paths) {
+    const MediaProbeResult probe = probe_media_file(path);
+    if (!probe.isValid()) {
+      continue;
+    }
+    if (probe.kind == MediaProbeKind::StaticImage ||
+        probe.kind == MediaProbeKind::Video) {
+      ImportedMediaSource visual_source;
+      if (build_visual_import(*composition, path, probe, &visual_source)) {
+        push_source(std::move(visual_source));
+      }
+    } else if (probe.kind == MediaProbeKind::Audio) {
+      ImportedMediaSource audio_source;
+      if (build_audio_import(*composition, path, probe, &audio_source)) {
+        push_source(std::move(audio_source));
+      }
     }
   }
   return !out_sources->empty();

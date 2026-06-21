@@ -10,6 +10,13 @@ abstract class NativeFileDialogClient {
     required List<String> allowedExtensions,
   });
 
+  Future<List<String>> pickOpenFiles({
+    String? title,
+    String? initialDirectory,
+    required String filterLabel,
+    required List<String> allowedExtensions,
+  });
+
   Future<String?> pickSaveFile({
     String? title,
     String? initialDirectory,
@@ -61,6 +68,28 @@ class MethodChannelNativeFileDialogClient implements NativeFileDialogClient {
       'allowedExtensions': allowedExtensions,
       'defaultExtension': defaultExtension,
     });
+  }
+
+  @override
+  Future<List<String>> pickOpenFiles({
+    String? title,
+    String? initialDirectory,
+    required String filterLabel,
+    required List<String> allowedExtensions,
+  }) async {
+    final List<dynamic>? result = await _invoke<List<dynamic>>(
+      'pickOpenFiles',
+      <String, Object?>{
+        'title': title,
+        'initialDirectory': initialDirectory,
+        'filterLabel': filterLabel,
+        'allowedExtensions': allowedExtensions,
+      },
+    );
+    if (result == null) {
+      return const <String>[];
+    }
+    return result.whereType<String>().toList(growable: false);
   }
 
   @override

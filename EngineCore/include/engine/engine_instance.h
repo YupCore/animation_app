@@ -149,6 +149,9 @@ public:
   bool importMediaFolder(std::uint32_t composition_id,
                          const std::string &folder_path,
                          std::vector<ImportedMediaSource> *out_sources);
+  bool importMediaFiles(std::uint32_t composition_id,
+                        const std::vector<std::string> &paths,
+                        std::vector<ImportedMediaSource> *out_sources);
   bool removeImportedMedia(const MediaLayerContent &content,
                            bool match_source_type);
   bool importStillAsPaintLayer(std::uint32_t composition_id,

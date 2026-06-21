@@ -235,10 +235,6 @@ TEST(MediaProbeTest, ProbePngFileClassifiesAsStaticImage) {
               result.format_name.find("image") != std::string::npos ||
               !result.codec_name.empty());
   EXPECT_EQ(result.codec_name, "png");
-  // A standalone image is treated as a single-frame "sequence" so the
-  // pipeline has a uniform metadata shape. The kind still says StaticImage
-  // because the family has no siblings.
-  EXPECT_LE(result.sequence.entries.size(), 1u);
 
   std::error_code ec;
   fs::remove_all(folder, ec);
@@ -268,7 +264,7 @@ TEST(MediaProbeTest, ProbeJpegFileClassifiesAsStaticImage) {
   fs::remove_all(folder, ec);
 }
 
-TEST(MediaProbeTest, ProbeNumberedFrameFileClassifiesAsImageSequence) {
+TEST(MediaProbeTest, ProbeNumberedFrameFileClassifiesAsStaticImage) {
   const fs::path folder = unique_folder("media_probe_sequence");
   fs::remove_all(folder);
   fs::create_directories(folder);
@@ -281,22 +277,17 @@ TEST(MediaProbeTest, ProbeNumberedFrameFileClassifiesAsImageSequence) {
   const fs::path anchor = folder / "frame_0002.png";
   const AnimationAPP::MediaProbeResult result =
       AnimationAPP::probe_media_file(anchor.string());
-  EXPECT_EQ(result.kind, AnimationAPP::MediaProbeKind::ImageSequence);
+  EXPECT_EQ(result.kind, AnimationAPP::MediaProbeKind::StaticImage);
   EXPECT_EQ(result.width, 3u);
   EXPECT_EQ(result.height, 3u);
   ASSERT_TRUE(result.isValid());
-  EXPECT_EQ(result.sequence.entries.size(), 4u);
-  EXPECT_EQ(result.sequence.pattern.first_index, 0);
-  EXPECT_EQ(result.sequence.pattern.last_index, 3);
-  EXPECT_EQ(result.sequence.pattern.extension, ".png");
-  EXPECT_EQ(result.sequence.pattern.prefix, "frame_");
   fs::remove_all(folder);
 }
 
 TEST(MediaProbeTest, ProbeNumberedSingleFileFallsBackToStaticImage) {
-  // A single numbered file with no siblings is treated as a static image
-  // because expand_sequence_from_file cannot form a sequence. Phase 4 leaves
-  // the family decision to the caller; the probe should not invent siblings.
+  // A single numbered file with no siblings is treated as a static image.
+  // The probe never invents sibling frames from the parent folder; sequence
+  // assembly is the caller's job (folder scan or explicit multi-file import).
   const fs::path folder = unique_folder("media_probe_single");
   fs::remove_all(folder);
   fs::create_directories(folder);
@@ -311,7 +302,7 @@ TEST(MediaProbeTest, ProbeNumberedSingleFileFallsBackToStaticImage) {
   fs::remove_all(folder);
 }
 
-TEST(MediaProbeTest, ProbeGappedNumberedFamilyReturnsUnknown) {
+TEST(MediaProbeTest, ProbeGappedNumberedFamilyClassifiesAsStaticImage) {
   const fs::path folder = unique_folder("media_probe_gap");
   fs::remove_all(folder);
   fs::create_directories(folder);
@@ -324,8 +315,8 @@ TEST(MediaProbeTest, ProbeGappedNumberedFamilyReturnsUnknown) {
 
   const AnimationAPP::MediaProbeResult result =
       AnimationAPP::probe_media_file((folder / "shot_00.png").string());
-  EXPECT_EQ(result.kind, AnimationAPP::MediaProbeKind::Unknown);
-  EXPECT_FALSE(result.isValid());
+  EXPECT_EQ(result.kind, AnimationAPP::MediaProbeKind::StaticImage);
+  EXPECT_TRUE(result.isValid());
   fs::remove_all(folder);
 }
 
@@ -463,14 +454,4 @@ TEST(MediaProbeTest, PathHasSupportedImageExtensionHonoursLeadingDot) {
   EXPECT_FALSE(AnimationAPP::path_has_supported_image_extension(
       "D:/media/clip.mp4"));
   EXPECT_FALSE(AnimationAPP::path_has_supported_image_extension(""));
-}
-
-TEST(MediaProbeTest, FilenameIsNumberedSequencePatternDelegatesToFFmpeg) {
-  EXPECT_TRUE(AnimationAPP::filename_is_numbered_sequence_pattern(
-      "frame_%04d.png"));
-  EXPECT_TRUE(
-      AnimationAPP::filename_is_numbered_sequence_pattern("frame_%d.png"));
-  EXPECT_FALSE(AnimationAPP::filename_is_numbered_sequence_pattern(
-      "frame_0001.png"));
-  EXPECT_FALSE(AnimationAPP::filename_is_numbered_sequence_pattern(""));
 }

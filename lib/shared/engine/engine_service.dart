@@ -1472,6 +1472,47 @@ class EngineService extends _$EngineService {
     ]);
   }
 
+  Future<List<EngineImportedMediaSource>> importMediaFiles({
+    required List<String> paths,
+    int compositionId = 0,
+  }) async {
+    _requireProjectReady();
+    if (paths.isEmpty) {
+      throw ArgumentError.value(paths, 'paths', 'must contain at least one path');
+    }
+    if (compositionId < 0) {
+      throw ArgumentError.value(compositionId, 'compositionId', 'must be >= 0');
+    }
+    final trimmedPaths = <String>[
+      for (final raw in paths)
+        raw.trim().isEmpty
+            ? throw ArgumentError.value(paths, 'paths', 'contains an empty path')
+            : raw.trim(),
+    ];
+    final result = await _invokeLifecycleResult('importMediaFiles', {
+      'paths': trimmedPaths,
+      if (compositionId > 0) 'compositionId': compositionId,
+    });
+    _applyProjectSnapshotFromResult(result);
+    final importedMedia = _readRequiredResponseList(
+      result,
+      'importMediaFiles',
+      'importedMedia',
+    );
+    return List<EngineImportedMediaSource>.unmodifiable([
+      for (final item in importedMedia)
+        if (item is Map)
+          EngineImportedMediaSource.fromMethodChannelMap(item)
+        else
+          throw PlatformException(
+            code: 'ENGINE_INVALID_RESPONSE',
+            message:
+                'Engine importMediaFiles response contains a non-map item.',
+            details: item,
+          ),
+    ]);
+  }
+
   Future<void> removeImportedMedia({
     required EngineImportedMediaSource importedMedia,
     bool matchSourceType = true,

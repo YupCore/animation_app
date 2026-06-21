@@ -405,6 +405,48 @@ EngineStatus validate_media_import_folder_params(
     return ENGINE_STATUS_OK;
 }
 
+EngineStatus validate_media_import_files_params(
+    const EngineMediaImportFilesParams* params,
+    const char* context,
+    EngineApiErrorSink error_sink)
+{
+    const std::string prefix =
+        prefix_or_default(context, "engine_import_media_files");
+    if (!params) {
+        set_engine_api_error(error_sink, prefix + ": null params");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (params->struct_size < sizeof(EngineMediaImportFilesParams)) {
+        set_engine_api_error(error_sink, prefix + ": unsupported params struct_size");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (params->version != ENGINE_MEDIA_IMPORT_FILES_PARAMS_VERSION_1) {
+        set_engine_api_error(error_sink, prefix + ": unsupported params version");
+        return ENGINE_STATUS_UNSUPPORTED;
+    }
+    if (params->path_count == 0u) {
+        set_engine_api_error(error_sink, prefix + ": path_count must be > 0");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    if (!params->paths) {
+        set_engine_api_error(error_sink, prefix + ": paths must be non-null");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    for (uint32_t i = 0u; i < params->path_count; ++i) {
+        if (!has_non_whitespace_text(params->paths[i])) {
+            set_engine_api_error(error_sink,
+                                 prefix + ": paths[" + std::to_string(i) +
+                                     "] must contain non-whitespace text");
+            return ENGINE_STATUS_INVALID_ARGUMENT;
+        }
+    }
+    if (params->reserved0 != 0u || params->reserved1 != 0u) {
+        set_engine_api_error(error_sink, prefix + ": reserved fields must be zero");
+        return ENGINE_STATUS_INVALID_ARGUMENT;
+    }
+    return ENGINE_STATUS_OK;
+}
+
 EngineStatus validate_paint_layer_import_file_params(
     const EnginePaintLayerImportFileParams* params,
     const char* context,

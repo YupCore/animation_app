@@ -128,6 +128,46 @@ HRESULT ExtractDialogResultPath(IFileDialog *dialog, std::string *path_out) {
   return hr;
 }
 
+HRESULT ExtractDialogResultPaths(IFileOpenDialog *dialog,
+                                 std::vector<std::string> *paths_out) {
+  if (dialog == nullptr || paths_out == nullptr) {
+    return E_INVALIDARG;
+  }
+  paths_out->clear();
+
+  IShellItemArray *results = nullptr;
+  HRESULT hr = dialog->GetResults(&results);
+  if (FAILED(hr) || results == nullptr) {
+    SafeRelease(&results);
+    return hr;
+  }
+
+  DWORD count = 0u;
+  hr = results->GetCount(&count);
+  if (FAILED(hr)) {
+    SafeRelease(&results);
+    return hr;
+  }
+  paths_out->reserve(count);
+  for (DWORD i = 0u; i < count; ++i) {
+    IShellItem *item = nullptr;
+    HRESULT get_hr = results->GetItemAt(i, &item);
+    if (FAILED(get_hr) || item == nullptr) {
+      SafeRelease(&item);
+      continue;
+    }
+    PWSTR wide_path = nullptr;
+    HRESULT name_hr = item->GetDisplayName(SIGDN_FILESYSPATH, &wide_path);
+    if (SUCCEEDED(name_hr) && wide_path != nullptr) {
+      paths_out->push_back(Utf8FromUtf16(wide_path));
+      CoTaskMemFree(wide_path);
+    }
+    SafeRelease(&item);
+  }
+  SafeRelease(&results);
+  return S_OK;
+}
+
 HRESULT
 ConfigureDialogCommon(IFileDialog *dialog, const std::string &title,
                       const std::string &initial_directory,
@@ -301,6 +341,30 @@ void FileDialogPlugin::HandleMethodCall(
     return;
   }
 
+  if (method == "pickOpenFiles") {
+    OpenFileRequest request;
+    if (!ParseOpenFileRequest(args, &request, &parse_error)) {
+      result->Error("INVALID_ARGS", parse_error);
+      return;
+    }
+    std::vector<std::string> selected_paths;
+    if (!PickOpenFiles(request, &selected_paths)) {
+      if (last_error_.empty()) {
+        result->Success(flutter::EncodableValue(flutter::EncodableList{}));
+      } else {
+        result->Error("DIALOG_FAILED", last_error_);
+      }
+      return;
+    }
+    flutter::EncodableList path_list;
+    path_list.reserve(selected_paths.size());
+    for (const std::string &p : selected_paths) {
+      path_list.push_back(flutter::EncodableValue(p));
+    }
+    result->Success(flutter::EncodableValue(std::move(path_list)));
+    return;
+  }
+
   if (method == "pickSaveFile") {
     SaveFileRequest request;
     if (!ParseSaveFileRequest(args, &request, &parse_error)) {
@@ -453,6 +517,61 @@ bool FileDialogPlugin::PickOpenFile(const OpenFileRequest &request,
   if (FAILED(hr)) {
     last_error_ = "Windows open-file dialog failed to read the selected path.";
     selected_path->clear();
+    return false;
+  }
+  last_error_.clear();
+  return true;
+}
+
+bool FileDialogPlugin::PickOpenFiles(const OpenFileRequest &request,
+                                    std::vector<std::string> *selected_paths) {
+  selected_paths->clear();
+  const HWND owner = ResolveOwnerWindow();
+  if (owner == nullptr) {
+    last_error_ = "File dialog could not find the Flutter host window.";
+    return false;
+  }
+
+  IFileOpenDialog *dialog = nullptr;
+  HRESULT hr = CoCreateInstance(CLSID_FileOpenDialog, nullptr,
+                                CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&dialog));
+  if (FAILED(hr) || dialog == nullptr) {
+    SafeRelease(&dialog);
+    last_error_ = "Failed to create the Windows open-file dialog.";
+    return false;
+  }
+
+  DWORD options = 0;
+  hr = dialog->GetOptions(&options);
+  if (SUCCEEDED(hr)) {
+    hr = dialog->SetOptions(options | FOS_ALLOWMULTISELECT | FOS_FORCEFILESYSTEM |
+                            FOS_PATHMUSTEXIST | FOS_FILEMUSTEXIST |
+                            FOS_NOCHANGEDIR);
+  }
+  if (SUCCEEDED(hr)) {
+    hr =
+        ConfigureDialogCommon(dialog, request.title, request.initial_directory,
+                              request.filter_label, request.allowed_extensions);
+  }
+  if (SUCCEEDED(hr)) {
+    hr = dialog->Show(owner);
+  }
+  if (IsCancelResult(hr)) {
+    SafeRelease(&dialog);
+    last_error_.clear();
+    return false;
+  }
+  if (FAILED(hr)) {
+    SafeRelease(&dialog);
+    last_error_ = "Windows open-file dialog failed to open.";
+    return false;
+  }
+
+  hr = ExtractDialogResultPaths(dialog, selected_paths);
+  SafeRelease(&dialog);
+  if (FAILED(hr)) {
+    last_error_ = "Windows open-file dialog failed to read the selected paths.";
+    selected_paths->clear();
     return false;
   }
   last_error_.clear();

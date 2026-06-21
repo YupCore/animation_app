@@ -873,6 +873,17 @@ bool EngineInstance::importMediaFolder(
   return imported;
 }
 
+bool EngineInstance::importMediaFiles(
+    std::uint32_t composition_id, const std::vector<std::string> &paths,
+    std::vector<ImportedMediaSource> *out_sources) {
+  const bool imported =
+      m_projectSession.importMediaFiles(composition_id, paths, out_sources);
+  if (imported) {
+    syncAudioPreviewState();
+  }
+  return imported;
+}
+
 bool EngineInstance::removeImportedMedia(const MediaLayerContent &content,
                                          bool match_source_type) {
   const bool removed = m_projectSession.removeImportedMedia(

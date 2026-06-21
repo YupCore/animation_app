@@ -50,6 +50,11 @@ EngineStatus validate_media_import_file_params(
     const char* context,
     EngineApiErrorSink error_sink);
 
+EngineStatus validate_media_import_files_params(
+    const EngineMediaImportFilesParams* params,
+    const char* context,
+    EngineApiErrorSink error_sink);
+
 EngineStatus validate_media_import_folder_params(
     const EngineMediaImportFolderParams* params,
     const char* context,

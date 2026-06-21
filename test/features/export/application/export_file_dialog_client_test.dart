@@ -64,6 +64,16 @@ class _FakeNativeFileDialogClient implements NativeFileDialogClient {
   }
 
   @override
+  Future<List<String>> pickOpenFiles({
+    String? title,
+    String? initialDirectory,
+    required String filterLabel,
+    required List<String> allowedExtensions,
+  }) async {
+    return const <String>[];
+  }
+
+  @override
   Future<String?> pickSaveFile({
     String? title,
     String? initialDirectory,

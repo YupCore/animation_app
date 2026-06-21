@@ -361,28 +361,17 @@ MediaProbeResult probe_media_file(const std::string& path) {
   if (!populate_probe(fmt.ctx, &result)) {
     return result;
   }
-  // Classify the probe: image2 demuxer + single stream + no FPS + single
-  // visible frame is a static image. Image sequences are detected when the
-  // resolved family expands to more than one file.
+  // Classify the probe: image2 demuxer or a supported still-image extension
+  // is a static image. Sequence detection is the caller's responsibility and
+  // is performed on a folder or an explicit multi-file selection; probing a
+  // single file never expands to a sequence based on digit runs in the name.
   const bool is_image2 = fmt.ctx->iformat &&
                          fmt.ctx->iformat->name &&
                          std::strcmp(fmt.ctx->iformat->name, "image2") == 0;
-  if (is_image2 || path_has_supported_image_extension(path)) {
-    const ImageSequenceExpandResult expand_result =
-        expand_sequence_from_file_detailed(path, &result.sequence);
-    if (expand_result == ImageSequenceExpandResult::Sequence) {
-      result.kind = MediaProbeKind::ImageSequence;
-    } else if (expand_result == ImageSequenceExpandResult::InvalidSequence ||
-               expand_result == ImageSequenceExpandResult::DecodeFailed) {
-      ENGINE_LOG_WARN(
-          "MediaProbe::probe_media_file - rejected numbered image source path=%s expand_result=%d",
-          path.c_str(),
-          static_cast<int>(expand_result));
-      return MediaProbeResult{};
-    } else if (result.width > 0u && result.height > 0u) {
-      result.kind = MediaProbeKind::StaticImage;
-      result.stream_index = 0;
-    }
+  if ((is_image2 || path_has_supported_image_extension(path)) &&
+      result.width > 0u && result.height > 0u) {
+    result.kind = MediaProbeKind::StaticImage;
+    result.stream_index = 0;
   } else if (result.has_video) {
     // Video path: keep the probed metadata as-is. Phase 4's exit criteria
     // only require that videos classify as Video with a non-zero FPS and

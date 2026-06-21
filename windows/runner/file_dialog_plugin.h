@@ -61,6 +61,8 @@ private:
                              std::string *error) const;
 
   bool PickOpenFile(const OpenFileRequest &request, std::string *selected_path);
+  bool PickOpenFiles(const OpenFileRequest &request,
+                     std::vector<std::string> *selected_paths);
   bool PickSaveFile(const SaveFileRequest &request, std::string *selected_path);
   bool PickDirectory(const DirectoryRequest &request,
                      std::string *selected_path);

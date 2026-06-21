@@ -252,6 +252,9 @@ private:
                           std::uint32_t layer_id, std::array<float, 4> rgba);
   bool importMediaFile(std::uint32_t composition_id, const std::string &path,
                        std::vector<ImportedMediaSource> *out_sources);
+  bool importMediaFiles(std::uint32_t composition_id,
+                        const std::vector<std::string> &paths,
+                        std::vector<ImportedMediaSource> *out_sources);
   bool importMediaFolder(std::uint32_t composition_id,
                          const std::string &folder_path,
                          std::vector<ImportedMediaSource> *out_sources);

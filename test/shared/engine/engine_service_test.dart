@@ -1972,6 +1972,11 @@ void main() {
               'statusCode': 0,
               'importedMedia': <Object>[importedStill],
             };
+          case 'importMediaFiles':
+            return <String, Object>{
+              'statusCode': 0,
+              'importedMedia': <Object>[importedSequence],
+            };
           case 'importMediaFolder':
             return <String, Object>{
               'statusCode': 0,
@@ -2004,6 +2009,14 @@ void main() {
       final still = imported.single;
       final sequences = await service.importMediaFolder(
         folderPath: 'D:/media',
+        compositionId: 1,
+      );
+      final sequenceFiles = await service.importMediaFiles(
+        paths: const <String>[
+          'D:/media/shot_0001.png',
+          'D:/media/shot_0002.png',
+          'D:/media/shot_0003.png',
+        ],
         compositionId: 1,
       );
       final layerId = await service.createMediaLayer(
@@ -2044,11 +2057,15 @@ void main() {
       expect(sequences.single.sourceType, EngineMediaSourceType.imageSequence);
       expect(sequences.single.sequencePattern, 'shot_%04d.png');
       expect(sequences.single.sequenceEntries, hasLength(3));
+      expect(sequenceFiles.single.sequencePattern, 'shot_%04d.png');
+      expect(sequenceFiles.single.sequenceEntries, hasLength(3));
       expect(layerId, 12);
 
       expect(payloads['importMediaFile']?['path'], 'D:/media/still.png');
       expect(payloads['importMediaFile']?['compositionId'], 1);
       expect(payloads['importMediaFolder']?['folderPath'], 'D:/media');
+      expect(payloads['importMediaFiles']?['compositionId'], 1);
+      expect(payloads['importMediaFiles']?['paths'], hasLength(3));
       expect(payloads['createMediaLayer']?['compositionId'], 1);
       expect(payloads['createMediaLayer']?['startFrame'], 6);
       expect(payloads['createMediaLayer']?['layerDurationFrames'], 90);

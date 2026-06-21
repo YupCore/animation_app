@@ -20,11 +20,13 @@ class _StubMediaFilePicker implements MediaFilePickerClient {
   _StubMediaFilePicker({
     this.filePath,
     this.folderPath,
+    this.filePaths = const <String>[],
     List<MediaFilePickerCall> calls = const [],
   }) : _calls = List<MediaFilePickerCall>.from(calls);
 
   final String? filePath;
   final String? folderPath;
+  final List<String> filePaths;
   final List<MediaFilePickerCall> _calls;
 
   List<MediaFilePickerCall> get calls => List.unmodifiable(_calls);
@@ -40,16 +42,23 @@ class _StubMediaFilePicker implements MediaFilePickerClient {
     _calls.add(const MediaFilePickerCall.folder());
     return folderPath;
   }
+
+  @override
+  Future<List<String>> pickMediaFiles() async {
+    _calls.add(const MediaFilePickerCall.files());
+    return List<String>.unmodifiable(filePaths);
+  }
 }
 
 class MediaFilePickerCall {
   const MediaFilePickerCall.file() : kind = MediaFilePickerCallKind.file;
   const MediaFilePickerCall.folder() : kind = MediaFilePickerCallKind.folder;
+  const MediaFilePickerCall.files() : kind = MediaFilePickerCallKind.files;
 
   final MediaFilePickerCallKind kind;
 }
 
-enum MediaFilePickerCallKind { file, folder }
+enum MediaFilePickerCallKind { file, folder, files }
 
 void main() {
   testWidgets('media header no longer exposes import file and folder actions', (

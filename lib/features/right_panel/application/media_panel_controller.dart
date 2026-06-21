@@ -180,6 +180,8 @@ abstract class MediaFilePickerClient {
   Future<String?> pickMediaFile();
 
   Future<String?> pickMediaFolder();
+
+  Future<List<String>> pickMediaFiles();
 }
 
 class StaticMediaFilePicker implements MediaFilePickerClient {
@@ -190,6 +192,9 @@ class StaticMediaFilePicker implements MediaFilePickerClient {
 
   @override
   Future<String?> pickMediaFolder() async => null;
+
+  @override
+  Future<List<String>> pickMediaFiles() async => const <String>[];
 }
 
 class FilePickerMediaFilePickerClient implements MediaFilePickerClient {
@@ -228,6 +233,38 @@ class FilePickerMediaFilePickerClient implements MediaFilePickerClient {
     });
   }
 
+  @override
+  Future<List<String>> pickMediaFiles() async {
+    if (_pickerActive) {
+      await SystemSound.play(SystemSoundType.alert);
+      return const <String>[];
+    }
+    _pickerActive = true;
+    try {
+      if (Platform.isWindows) {
+        return await nativeDialogs.pickOpenFiles(
+          title: 'Import Image Sequence',
+          filterLabel: 'Supported Still Images',
+          allowedExtensions: MediaImportController.supportedImageSequenceExtensions,
+        );
+      }
+      final result = await FilePicker.pickFiles(
+        type: FileType.custom,
+        allowMultiple: true,
+        allowedExtensions: MediaImportController.supportedImageSequenceExtensions,
+      );
+      if (result == null) {
+        return const <String>[];
+      }
+      return result.files
+          .map((file) => file.path)
+          .whereType<String>()
+          .toList(growable: false);
+    } finally {
+      _pickerActive = false;
+    }
+  }
+
   static bool _pickerActive = false;
 
   Future<T?> _runGuarded<T>(Future<T?> Function() pick) async {
@@ -245,6 +282,66 @@ class FilePickerMediaFilePickerClient implements MediaFilePickerClient {
 }
 
 class MediaImportController extends Notifier<MediaImportState> {
+  static const List<String> supportedImageSequenceExtensions = <String>[
+    'bmp',
+    'dds',
+    'dng',
+    'dpx',
+    'exr',
+    'hdr',
+    'j2c',
+    'j2k',
+    'jpg',
+    'jpeg',
+    'jls',
+    'jpc',
+    'jp2',
+    'jps',
+    'jxl',
+    'jxs',
+    'ljpg',
+    'mng',
+    'mpo',
+    'pam',
+    'pbm',
+    'pcd',
+    'pcx',
+    'pct',
+    'pfm',
+    'pgm',
+    'pgmyuv',
+    'phm',
+    'pic',
+    'pict',
+    'pix',
+    'png',
+    'pnm',
+    'pns',
+    'ppm',
+    'ptx',
+    'qoi',
+    'ras',
+    'raw',
+    'rs',
+    'sgi',
+    'sun',
+    'sunras',
+    'tga',
+    'tif',
+    'tiff',
+    'timg',
+    'vbn',
+    'wbmp',
+    'webp',
+    'xbm',
+    'xface',
+    'ximg',
+    'xpm',
+    'xwd',
+    'y',
+    'yuv10',
+  ];
+
   static const List<String> supportedFileExtensions = <String>[
     'aac',
     'aif',
@@ -522,6 +619,42 @@ class MediaImportController extends Notifier<MediaImportState> {
       state = state.copyWith(
         importingKind: null,
         lastErrorMessage: 'Import paint sequence failed: $error',
+      );
+    }
+  }
+
+  Future<void> importMediaSequenceFiles({List<String>? explicitPaths}) async {
+    if (state.isImporting) {
+      return;
+    }
+    final picker = ref.read(mediaFilePickerClientProvider);
+    final paths = explicitPaths ?? await picker.pickMediaFiles();
+    if (paths.length < 2) {
+      state = state.copyWith(
+        importingKind: null,
+        lastErrorMessage: 'Select at least 2 images to import a sequence.',
+      );
+      return;
+    }
+    state = state.copyWith(
+      importingKind: MediaImportKind.file,
+      lastErrorMessage: null,
+    );
+    try {
+      final engine = ref.read(engineServiceProvider.notifier);
+      final imported = await engine.importMediaFiles(paths: paths);
+      if (imported.isEmpty) {
+        state = state.copyWith(
+          importingKind: null,
+          lastErrorMessage: 'No images were imported from the selection.',
+        );
+        return;
+      }
+      state = state.copyWith(importingKind: null);
+    } catch (error) {
+      state = state.copyWith(
+        importingKind: null,
+        lastErrorMessage: 'Import media sequence failed: $error',
       );
     }
   }

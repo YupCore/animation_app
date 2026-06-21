@@ -1725,6 +1725,54 @@ EngineStatus engine_import_media_file(void *handle,
   return ENGINE_STATUS_OK;
 }
 
+EngineStatus engine_import_media_files(
+    void *handle, const EngineMediaImportFilesParams *params,
+    EngineImportedMediaBatch *out_batch) {
+  if (!handle) {
+    SetLastError("engine_import_media_files: null engine handle");
+    return ENGINE_STATUS_INVALID_HANDLE;
+  }
+  if (!out_batch) {
+    SetLastError("engine_import_media_files: null output batch");
+    return ENGINE_STATUS_INVALID_ARGUMENT;
+  }
+  AnimationAPP::release_imported_media_batch(out_batch);
+
+  const EngineStatus validation_status =
+      AnimationAPP::validate_media_import_files_params(
+          params, "engine_import_media_files", LastErrorSink());
+  if (validation_status != ENGINE_STATUS_OK) {
+    return validation_status;
+  }
+
+  auto *engine = EngineFromHandle(handle);
+  {
+    const EngineStatus export_status =
+        RejectIfMediaExportActive(engine, "engine_import_media_files");
+    if (export_status != ENGINE_STATUS_OK) {
+      return export_status;
+    }
+  }
+  std::vector<std::string> paths;
+  paths.reserve(params->path_count);
+  for (uint32_t i = 0u; i < params->path_count; ++i) {
+    paths.emplace_back(params->paths[i]);
+  }
+  std::vector<AnimationAPP::ImportedMediaSource> sources;
+  if (!engine->importMediaFiles(params->composition_id, paths, &sources)) {
+    SetLastError(
+        "engine_import_media_files: no importable media found in selection");
+    return ENGINE_STATUS_ENGINE_FAILURE;
+  }
+  if (!AnimationAPP::copy_imported_media_sources(sources, out_batch)) {
+    SetLastError(
+        "engine_import_media_files: failed to allocate output batch");
+    return ENGINE_STATUS_ENGINE_FAILURE;
+  }
+  ClearLastError();
+  return ENGINE_STATUS_OK;
+}
+
 EngineStatus
 engine_import_media_folder(void *handle,
                            const EngineMediaImportFolderParams *params,
