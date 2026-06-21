@@ -693,7 +693,8 @@ ScopedProgram::~ScopedProgram() {
     if (!m_active) {
         return;
     }
-    glUseProgram(static_cast<GLuint>(m_previous));
+    const GLuint previous = static_cast<GLuint>(m_previous);
+    glUseProgram(previous != 0 && glIsProgram(previous) ? previous : 0u);
 }
 
 ScopedProgram::ScopedProgram(ScopedProgram&& other) noexcept

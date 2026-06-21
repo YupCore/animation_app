@@ -11,6 +11,22 @@
 
 namespace AnimationAPP {
 
+namespace {
+
+void unbind_program_if_current(GLuint program)
+{
+    if (program == 0) {
+        return;
+    }
+    GLint current_program = 0;
+    glGetIntegerv(GL_CURRENT_PROGRAM, &current_program);
+    if (static_cast<GLuint>(current_program) == program) {
+        glUseProgram(0);
+    }
+}
+
+} // namespace
+
 Shader::Shader()
     : m_program(0)
 {
@@ -84,6 +100,7 @@ bool Shader::loadFromSource(const ShaderSourceDesc& source_desc)
     }
 
     if (m_program != 0) {
+        unbind_program_if_current(m_program);
         glDeleteProgram(m_program);
     }
     clearUniformCache();
@@ -392,6 +409,7 @@ bool Shader::recreate()
 void Shader::destroy()
 {
     if (m_program != 0) {
+        unbind_program_if_current(m_program);
         glDeleteProgram(m_program);
         m_program = 0;
     }

@@ -26,6 +26,22 @@ void log_large_mesh_cpu_mirror(
     }
 }
 
+std::size_t minimum_instance_storage_size(
+    std::size_t requested_size,
+    const std::vector<VertexAttribute>& layout)
+{
+    if (requested_size > 0) {
+        return requested_size;
+    }
+    GLsizei stride = 0;
+    for (const VertexAttribute& attr : layout) {
+        if (attr.divisor != 0) {
+            stride = std::max(stride, attr.stride);
+        }
+    }
+    return stride > 0 ? static_cast<std::size_t>(stride) : 1u;
+}
+
 } // namespace
 
 Mesh::Mesh()
@@ -343,13 +359,20 @@ void Mesh::setInstanceData(const void* data, size_t size, const std::vector<Vert
     glBindVertexArray(m_vao);
     {
         const ScopedBufferBinding array_buffer(GL_ARRAY_BUFFER, m_instanceVbo);
-        glBufferData(GL_ARRAY_BUFFER, size, data, usage);
+        const std::size_t storage_size =
+            minimum_instance_storage_size(size, layout);
+        glBufferData(
+            GL_ARRAY_BUFFER,
+            static_cast<GLsizeiptr>(storage_size),
+            size > 0 ? data : nullptr,
+            usage);
         if (render_debug_enabled()) {
             ENGINE_LOG(
-                "[render.debug] Mesh::setInstanceData after glBufferData name=%s instance_vbo=%u desc_size=%zu",
+                "[render.debug] Mesh::setInstanceData after glBufferData name=%s instance_vbo=%u upload_size=%zu storage_size=%zu",
                 m_name.c_str(),
                 m_instanceVbo,
-                size);
+                size,
+                storage_size);
             render_debug_log_gl_errors("Mesh::setInstanceData after glBufferData");
         }
         if (!m_name.empty()) {
@@ -367,7 +390,7 @@ void Mesh::setInstanceData(const void* data, size_t size, const std::vector<Vert
 
     m_desc.instance.layout = layout;
     m_desc.instance.usage = usage;
-    m_desc.instance.size = size;
+    m_desc.instance.size = minimum_instance_storage_size(size, layout);
     m_instanceRingWriteOffset = 0;
     m_instanceLastUploadOffset = 0;
     m_instanceBackupData.clear();
@@ -500,6 +523,7 @@ void Mesh::ensureInstanceBufferCapacity(size_t size)
 
     glBufferData(GL_ARRAY_BUFFER, newSize, nullptr, m_desc.instance.usage);
     m_desc.instance.size = newSize;
+    m_instanceLastUploadOffset = static_cast<std::size_t>(-1);
     if (render_debug_enabled()) {
         ENGINE_LOG(
             "[render.debug] Mesh::ensureInstanceBufferCapacity name=%s new_size=%zu usage=0x%x",

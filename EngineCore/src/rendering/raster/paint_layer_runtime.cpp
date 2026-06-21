@@ -850,10 +850,14 @@ namespace AnimationAPP {
                     usesBoundedWorkspace() ? workspace_rect.x : 0;
                 const int workspaceOffsetY =
                     usesBoundedWorkspace() ? workspace_rect.y : 0;
+                render_debug_log_gl_state(
+                    "PaintLayerRuntime::renderFilterStampsSequentially before initial canvas sample");
                 m_rasterPaintPass.composeCanvasSampleRect(
                     m_canvasSampleUnderlay,
                     0, 0, m_width, m_height,
                     workspaceOffsetX, workspaceOffsetY);
+                render_debug_log_gl_state(
+                    "PaintLayerRuntime::renderFilterStampsSequentially after initial canvas sample");
                 m_canvasSampleCacheValid = true;
             }
             updateUBO();
@@ -898,8 +902,26 @@ namespace AnimationAPP {
             if (!sourceDrivenFilterBrush) {
                 updateUBO();
             }
+            if (render_debug_enabled()) {
+                ENGINE_LOG(
+                    "[render.debug] PaintLayerRuntime::renderFilterStampsSequentially stamp=%d/%d "
+                    "sc=(%d,%d %dx%d) source_driven=%d live_canvas_sample=%d canvas_cache=%d",
+                    i + 1,
+                    totalInstances,
+                    stampScX,
+                    stampScY,
+                    stampScW,
+                    stampScH,
+                    sourceDrivenFilterBrush ? 1 : 0,
+                    liveCanvasSampleBrush ? 1 : 0,
+                    m_canvasSampleCacheValid ? 1 : 0);
+                render_debug_log_gl_state(
+                    "PaintLayerRuntime::renderFilterStampsSequentially before stamp draw");
+            }
             m_rasterPaintPass.renderBrushInstances(
                 stampData, wordsPerStamp, 1, m_projection, m_brushToolState->settings());
+            render_debug_log_gl_state(
+                "PaintLayerRuntime::renderFilterStampsSequentially after stamp draw");
             render_debug_log_texture_summary(
                 "scratch after stamp",
                 m_paintTargets.scratch && m_paintTargets.scratch->getColorTexture()
@@ -909,6 +931,8 @@ namespace AnimationAPP {
             if (sourceDrivenFilterBrush) {
                 m_rasterPaintPass.applyFilterScratchToWorkViaTemp(
                     stampScX, stampScY, stampScW, stampScH, m_brushToolState->settings());
+                render_debug_log_gl_state(
+                    "PaintLayerRuntime::renderFilterStampsSequentially after filter apply");
                 render_debug_log_texture_summary(
                     "live_next after source-driven composite",
                     m_paintTargets.live_next && m_paintTargets.live_next->getColorTexture()
@@ -930,6 +954,8 @@ namespace AnimationAPP {
                             refreshLocal.width, refreshLocal.height,
                             refreshLocal.x + workspaceOffsetX,
                             refreshLocal.y + workspaceOffsetY);
+                        render_debug_log_gl_state(
+                            "PaintLayerRuntime::renderFilterStampsSequentially after canvas sample refresh");
                     }
                 }
             } else {
@@ -1320,6 +1346,8 @@ namespace AnimationAPP {
                 usesBoundedWorkspace() ? getWorkspaceRect().x : 0;
             const int workspaceOffsetY =
                 usesBoundedWorkspace() ? getWorkspaceRect().y : 0;
+            render_debug_log_gl_state(
+                "PaintLayerRuntime::beginStroke before initial canvas sample");
             m_rasterPaintPass.composeCanvasSampleRect(
                 m_canvasSampleUnderlay,
                 0,
@@ -1328,6 +1356,8 @@ namespace AnimationAPP {
                 m_height,
                 workspaceOffsetX,
                 workspaceOffsetY);
+            render_debug_log_gl_state(
+                "PaintLayerRuntime::beginStroke after initial canvas sample");
             m_canvasSampleCacheValid = true;
         }
         GlHelpers::bindDefaultFramebuffer();

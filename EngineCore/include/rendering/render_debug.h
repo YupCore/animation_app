@@ -19,6 +19,7 @@ void render_debug_push_gl_group(const char* label);
 void render_debug_pop_gl_group();
 void render_debug_label_gl_object(GLenum identifier, GLuint name, const char* label);
 void render_debug_log_gl_errors(const char* scope);
+void render_debug_log_gl_state(const char* scope);
 void render_debug_log_texture_summary(
     const char* label,
     GLuint texture_id,

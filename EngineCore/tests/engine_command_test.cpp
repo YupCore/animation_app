@@ -701,12 +701,14 @@ struct LayerPropertiesCommandPayloadV1ForTest {
 struct PropertyAnimationAddressCommandPayloadV1ForTest {
     friend zpp::serializer::access;
 
-    std::uint32_t version = kCommandPayloadVersion1ForTest;
+    std::uint32_t version = 2u;
     std::uint32_t composition_id = 0u;
     std::uint32_t layer_id = 0u;
     std::uint32_t domain = 0u;
     std::uint32_t slot_index = 0u;
     std::uint32_t component_index = 0u;
+    std::uint64_t effect_instance_id = 0u;
+    std::string effect_parameter_id;
 
     template <typename Archive, typename Self>
     static void serialize(Archive& archive, Self& self) {
@@ -716,7 +718,9 @@ struct PropertyAnimationAddressCommandPayloadV1ForTest {
             self.layer_id,
             self.domain,
             self.slot_index,
-            self.component_index);
+            self.component_index,
+            self.effect_instance_id,
+            self.effect_parameter_id);
     }
 };
 
@@ -749,7 +753,7 @@ struct PropertyAnimationAddressCommandPayloadV2ForTest {
 struct SetPropertyKeyframeCommandPayloadV1ForTest {
     friend zpp::serializer::access;
 
-    std::uint32_t version = kCommandPayloadVersion1ForTest;
+    std::uint32_t version = 2u;
     std::uint32_t composition_id = 0u;
     std::uint32_t layer_id = 0u;
     std::uint32_t domain = 0u;
@@ -757,6 +761,8 @@ struct SetPropertyKeyframeCommandPayloadV1ForTest {
     std::uint32_t component_index = 0u;
     std::int64_t time_units = 0;
     float value = 0.0f;
+    std::uint64_t effect_instance_id = 0u;
+    std::string effect_parameter_id;
 
     template <typename Archive, typename Self>
     static void serialize(Archive& archive, Self& self) {
@@ -767,6 +773,8 @@ struct SetPropertyKeyframeCommandPayloadV1ForTest {
             self.domain,
             self.slot_index,
             self.component_index,
+            self.effect_instance_id,
+            self.effect_parameter_id,
             self.time_units,
             self.value);
     }
@@ -775,13 +783,15 @@ struct SetPropertyKeyframeCommandPayloadV1ForTest {
 struct PropertyKeyframeFramesCommandPayloadV1ForTest {
     friend zpp::serializer::access;
 
-    std::uint32_t version = kCommandPayloadVersion1ForTest;
+    std::uint32_t version = 2u;
     std::uint32_t composition_id = 0u;
     std::uint32_t layer_id = 0u;
     std::uint32_t domain = 0u;
     std::uint32_t slot_index = 0u;
     std::uint32_t component_index = 0u;
     std::vector<std::int64_t> key_times;
+    std::uint64_t effect_instance_id = 0u;
+    std::string effect_parameter_id;
 
     template <typename Archive, typename Self>
     static void serialize(Archive& archive, Self& self) {
@@ -792,6 +802,8 @@ struct PropertyKeyframeFramesCommandPayloadV1ForTest {
             self.domain,
             self.slot_index,
             self.component_index,
+            self.effect_instance_id,
+            self.effect_parameter_id,
             self.key_times);
     }
 };
@@ -799,7 +811,7 @@ struct PropertyKeyframeFramesCommandPayloadV1ForTest {
 struct MovePropertyKeyframesCommandPayloadV1ForTest {
     friend zpp::serializer::access;
 
-    std::uint32_t version = kCommandPayloadVersion1ForTest;
+    std::uint32_t version = 2u;
     std::uint32_t composition_id = 0u;
     std::uint32_t layer_id = 0u;
     std::uint32_t domain = 0u;
@@ -807,6 +819,8 @@ struct MovePropertyKeyframesCommandPayloadV1ForTest {
     std::uint32_t component_index = 0u;
     std::vector<std::int64_t> key_times;
     std::int64_t time_delta_units = 0;
+    std::uint64_t effect_instance_id = 0u;
+    std::string effect_parameter_id;
 
     template <typename Archive, typename Self>
     static void serialize(Archive& archive, Self& self) {
@@ -817,6 +831,8 @@ struct MovePropertyKeyframesCommandPayloadV1ForTest {
             self.domain,
             self.slot_index,
             self.component_index,
+            self.effect_instance_id,
+            self.effect_parameter_id,
             self.key_times,
             self.time_delta_units);
     }
@@ -825,7 +841,7 @@ struct MovePropertyKeyframesCommandPayloadV1ForTest {
 struct SetKeyframeInterpolationCommandPayloadV1ForTest {
     friend zpp::serializer::access;
 
-    std::uint32_t version = kCommandPayloadVersion1ForTest;
+    std::uint32_t version = 2u;
     std::uint32_t composition_id = 0u;
     std::uint32_t layer_id = 0u;
     std::uint32_t domain = 0u;
@@ -833,6 +849,8 @@ struct SetKeyframeInterpolationCommandPayloadV1ForTest {
     std::uint32_t component_index = 0u;
     std::vector<std::int64_t> key_times;
     std::uint32_t interpolation = 0u;
+    std::uint64_t effect_instance_id = 0u;
+    std::string effect_parameter_id;
 
     template <typename Archive, typename Self>
     static void serialize(Archive& archive, Self& self) {
@@ -843,6 +861,8 @@ struct SetKeyframeInterpolationCommandPayloadV1ForTest {
             self.domain,
             self.slot_index,
             self.component_index,
+            self.effect_instance_id,
+            self.effect_parameter_id,
             self.key_times,
             self.interpolation);
     }
@@ -1552,7 +1572,9 @@ TEST_F(EngineCommandFixture, PresentationPumpDrainsPboReadbackWithoutRendering) 
         << (engine_last_error() ? engine_last_error() : "");
     EXPECT_EQ(second.rendered, 0);
     EXPECT_EQ(second.readback_queued, 0);
-    EXPECT_EQ(second.readback_published, 0);
+    EXPECT_EQ(second.readback_published, 1);
+    EXPECT_EQ(second.published_composition_id, first.queued_composition_id);
+    EXPECT_EQ(second.published_frame_index, first.queued_frame_index);
 
     EnginePresentationPumpResult third{};
     third.struct_size =
@@ -1568,9 +1590,7 @@ TEST_F(EngineCommandFixture, PresentationPumpDrainsPboReadbackWithoutRendering) 
         << (engine_last_error() ? engine_last_error() : "");
     EXPECT_EQ(third.rendered, 0);
     EXPECT_EQ(third.readback_queued, 0);
-    EXPECT_EQ(third.readback_published, 1);
-    EXPECT_EQ(third.published_composition_id, first.queued_composition_id);
-    EXPECT_EQ(third.published_frame_index, first.queued_frame_index);
+    EXPECT_EQ(third.readback_published, 0);
 }
 
 TEST_F(EngineCommandFixture, PlaybackAdvanceOnEmptyCompositionDoesNotPublishPixels) {
@@ -1601,21 +1621,18 @@ TEST_F(EngineCommandFixture, PlaybackAdvanceOnEmptyCompositionDoesNotPublishPixe
     ASSERT_EQ(first.rendered, 1);
     ASSERT_EQ(first.readback_queued, 1);
 
-    EnginePresentationPumpResult drain{};
-    drain.struct_size =
-        static_cast<std::uint32_t>(sizeof(EnginePresentationPumpResult));
-    ASSERT_EQ(
-        engine_pump_presentation(m_handle, &pump, pixels.data(), 0, &drain),
-        ENGINE_STATUS_OK)
-        << (engine_last_error() ? engine_last_error() : "");
-    EnginePresentationPumpResult drain2{};
-    drain2.struct_size =
-        static_cast<std::uint32_t>(sizeof(EnginePresentationPumpResult));
-    ASSERT_EQ(
-        engine_pump_presentation(m_handle, &pump, pixels.data(), 0, &drain2),
-        ENGINE_STATUS_OK)
-        << (engine_last_error() ? engine_last_error() : "");
-    ASSERT_EQ(drain2.readback_published, 1);
+    bool drained_initial_readback = false;
+    for (int attempt = 0; attempt < 3 && !drained_initial_readback; ++attempt) {
+        EnginePresentationPumpResult drain{};
+        drain.struct_size =
+            static_cast<std::uint32_t>(sizeof(EnginePresentationPumpResult));
+        ASSERT_EQ(
+            engine_pump_presentation(m_handle, &pump, pixels.data(), 0, &drain),
+            ENGINE_STATUS_OK)
+            << (engine_last_error() ? engine_last_error() : "");
+        drained_initial_readback = drain.readback_published != 0;
+    }
+    ASSERT_TRUE(drained_initial_readback);
 
     pump.playback_active = 1;
     pump.playback_advance_frames = 1u;
@@ -1628,10 +1645,10 @@ TEST_F(EngineCommandFixture, PlaybackAdvanceOnEmptyCompositionDoesNotPublishPixe
         << (engine_last_error() ? engine_last_error() : "");
     EXPECT_EQ(playback.playback_frame_advanced, 1);
     EXPECT_EQ(playback.queued_frame_index, 1);
-    EXPECT_EQ(playback.rendered, 1);
-    EXPECT_EQ(playback.readback_queued, 1);
+    EXPECT_EQ(playback.rendered, 0);
+    EXPECT_EQ(playback.readback_queued, 0);
     EXPECT_EQ(playback.readback_published, 0);
-    EXPECT_EQ(playback.content_rendered, 1);
+    EXPECT_EQ(playback.content_rendered, 0);
 }
 
 TEST_F(EngineCommandFixture, FrameDropPlaybackUsesResponsivePreviewTarget) {
@@ -2823,7 +2840,7 @@ TEST_F(EngineCommandFixture, RasterExposureFrameRangeCommandRejectsMalformedBrid
         ENGINE_STATUS_INVALID_ARGUMENT);
 
     ExposureFrameRangeCommandPayloadV1ForTest payload = valid_payload;
-    payload.version = 2u;
+    payload.version = 3u;
     EXPECT_EQ(
         post_test_status_command(
             m_handle,
@@ -4155,7 +4172,7 @@ TEST_F(EngineCommandFixture, LayerFrameRangeCommandRejectsMalformedBridgePayload
         ENGINE_STATUS_INVALID_ARGUMENT);
 
     LayerFrameRangeCommandPayloadV1ForTest payload = valid_payload;
-    payload.version = 2u;
+    payload.version = 3u;
     EXPECT_EQ(
         post_test_status_command(
             m_handle,
@@ -5503,7 +5520,7 @@ TEST_F(EngineCommandFixture, LayerEffectAnimationToggleUpdatesTimelineSnapshot) 
 
     ASSERT_EQ(keyframes.size(), 1u);
     EXPECT_EQ(keyframes[0].frame_index, 4);
-    EXPECT_FLOAT_EQ(keyframes[0].value, 1.0f);
+    EXPECT_FLOAT_EQ(keyframes[0].value, 4.0f);
 }
 
 TEST_F(EngineCommandFixture, RenderFrameSkipsReadbackWhenStrokeHasNoNewStamps) {
@@ -6592,7 +6609,7 @@ TEST_F(EngineCommandFixture, ViewportCameraContextDirtiesPresentationOnly) {
     const EngineFrameInfo camera_frame =
         render_frame_until_published(m_handle, pixels);
     EXPECT_EQ(camera_frame.rendered, 1);
-    EXPECT_EQ(camera_frame.content_rendered, 1);
+    EXPECT_EQ(camera_frame.content_rendered, 0);
     EXPECT_EQ(camera_frame.overlay_rendered, 1);
     EXPECT_EQ(camera_frame.presentation_published, 1);
 

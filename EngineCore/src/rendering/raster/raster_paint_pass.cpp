@@ -323,6 +323,8 @@ void RasterPaintPass::renderBrushInstances(
             ENGINE_LOG_ERROR(
                 "[render.debug] RasterPaintPass::renderBrushInstances sampling from scratch draw texture");
         }
+        render_debug_log_gl_state(
+            "RasterPaintPass::renderBrushInstances before uniforms/draw");
     }
 
     set_cached_uniform_i(*brush_shader, uniforms->u_use_texture,
@@ -422,6 +424,7 @@ void RasterPaintPass::renderBrushInstances(
         mesh->updateInstanceData(words, word_count * sizeof(uint32_t));
         mesh->drawInstanced(GL_TRIANGLE_STRIP, 4, instance_count);
     }
+    render_debug_log_gl_state("RasterPaintPass::renderBrushInstances after draw");
     GlHelpers::popDebugGroup();
 }
 
@@ -578,6 +581,7 @@ void RasterPaintPass::composeCanvasSampleRect(
     }
 
     GlHelpers::bindFramebuffer(*m_targets->canvas_sample, true);
+    render_debug_log_gl_state("RasterPaintPass::composeCanvasSampleRect after bind");
     const ScopedBlendState blend_state(GlHelpers::BlendMode::Overwrite);
     const ScopedScissor scissor(
         m_targets->height,
@@ -611,6 +615,7 @@ void RasterPaintPass::composeCanvasSampleRect(
         m_targets->work_dest->getColorTexture()->getID());
 
     m_fullscreen_triangle.draw();
+    render_debug_log_gl_state("RasterPaintPass::composeCanvasSampleRect after draw");
 
     GlHelpers::popDebugGroup();
 }
@@ -654,6 +659,8 @@ void RasterPaintPass::applyFilterScratchToWorkViaTemp(
     }
 
     GlHelpers::bindFramebuffer(*m_targets->live_next);
+    render_debug_log_gl_state(
+        "RasterPaintPass::applyFilterScratchToWorkViaTemp after bind live_next");
     const ScopedBlendState blend_state(GlHelpers::BlendMode::Overwrite);
     const ScopedScissor scissor(
         m_targets->height,
@@ -677,6 +684,8 @@ void RasterPaintPass::applyFilterScratchToWorkViaTemp(
     }
 
     m_fullscreen_triangle.draw();
+    render_debug_log_gl_state(
+        "RasterPaintPass::applyFilterScratchToWorkViaTemp after draw live_next");
 
     const GlHelpers::GlRect gl_rect = GlHelpers::topLeftRectToGlRect(
         m_targets->height,
@@ -690,6 +699,8 @@ void RasterPaintPass::applyFilterScratchToWorkViaTemp(
         *m_targets->work_dest,
         gl_rect.x, gl_rect.y, gl_rect.width, gl_rect.height,
         GL_NEAREST);
+    render_debug_log_gl_state(
+        "RasterPaintPass::applyFilterScratchToWorkViaTemp after blit work_dest");
 
     GlHelpers::popDebugGroup();
 }
@@ -751,4 +762,3 @@ bool RasterPaintPass::hasRequiredState() const {
 }
 
 } // namespace AnimationAPP
-

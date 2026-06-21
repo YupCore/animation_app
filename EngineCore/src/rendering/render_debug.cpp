@@ -145,6 +145,77 @@ void render_debug_log_gl_errors(const char* scope) {
     }
 }
 
+void render_debug_log_gl_state(const char* scope) {
+    if (!render_debug_enabled()) {
+        return;
+    }
+
+    GLint current_program = 0;
+    GLint read_fbo = 0;
+    GLint draw_fbo = 0;
+    GLint viewport[4] = {};
+    GLint array_buffer = 0;
+    GLint uniform_buffer = 0;
+    GLint pack_buffer = 0;
+    GLint unpack_buffer = 0;
+    GLint active_texture = 0;
+    GLint source_texture = 0;
+    GLint scratch_texture = 0;
+    GLint noise_texture = 0;
+    GLint canvas_state_texture = 0;
+
+    glGetIntegerv(GL_CURRENT_PROGRAM, &current_program);
+    glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &read_fbo);
+    glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &draw_fbo);
+    glGetIntegerv(GL_VIEWPORT, viewport);
+    glGetIntegerv(GL_ARRAY_BUFFER_BINDING, &array_buffer);
+    glGetIntegerv(GL_UNIFORM_BUFFER_BINDING, &uniform_buffer);
+    glGetIntegerv(GL_PIXEL_PACK_BUFFER_BINDING, &pack_buffer);
+    glGetIntegerv(GL_PIXEL_UNPACK_BUFFER_BINDING, &unpack_buffer);
+    glGetIntegerv(GL_ACTIVE_TEXTURE, &active_texture);
+
+    const auto texture_binding_for_unit = [](GLuint unit) {
+        GLint previous_active = 0;
+        GLint texture = 0;
+        glGetIntegerv(GL_ACTIVE_TEXTURE, &previous_active);
+        glActiveTexture(GL_TEXTURE0 + unit);
+        glGetIntegerv(GL_TEXTURE_BINDING_2D, &texture);
+        glActiveTexture(static_cast<GLenum>(previous_active));
+        return texture;
+    };
+
+    source_texture = texture_binding_for_unit(GlHelpers::kSourceTextureUnit);
+    scratch_texture = texture_binding_for_unit(GlHelpers::kScratchTextureUnit);
+    noise_texture = texture_binding_for_unit(GlHelpers::kNoiseTextureUnit);
+    canvas_state_texture =
+        texture_binding_for_unit(GlHelpers::kCanvasStateTextureUnit);
+
+    ENGINE_LOG(
+        "[render.debug] GL state scope=%s program=%d read_fbo=%d draw_fbo=%d "
+        "viewport=(%d,%d %dx%d) array_buffer=%d uniform_buffer=%d "
+        "pack_buffer=%d unpack_buffer=%d active_texture=0x%x "
+        "tex2d[source=%d scratch=%d noise=%d canvas_state=%d]",
+        scope ? scope : "<null>",
+        current_program,
+        read_fbo,
+        draw_fbo,
+        viewport[0],
+        viewport[1],
+        viewport[2],
+        viewport[3],
+        array_buffer,
+        uniform_buffer,
+        pack_buffer,
+        unpack_buffer,
+        active_texture,
+        source_texture,
+        scratch_texture,
+        noise_texture,
+        canvas_state_texture);
+
+    render_debug_log_gl_errors(scope);
+}
+
 namespace {
 
 void log_texture_summary_impl(

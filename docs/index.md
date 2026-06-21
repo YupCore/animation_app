@@ -10,11 +10,11 @@ Condensed navigation map for agents. Built from tracked and unignored files; ign
 - `llms/shadcdn_flutter/llms-full.txt`: shadcn Flutter reference for shadcn-heavy UI
 
 ## Roots
-- `EngineCore/` (686): native renderer, brush engine, bridge ABI, tests, shaders, scripts
+- `EngineCore/` (690): native renderer, brush engine, bridge ABI, tests, shaders, scripts
 - `lib/` (209): Flutter editor shell, feature modules, shared engine service, UI tokens
 - `third_party/` (124)
 - `test/` (75): Flutter widget and controller tests
-- `docs/` (55): repo guidance and generated project index
+- `docs/` (57): repo guidance and generated project index
 - `assets/` (29): Flutter app assets
 - `windows/` (26): current wired host path and Flutter/native plugin glue
 - `android/` (19): deferred Flutter host scaffold
@@ -35,7 +35,7 @@ Condensed navigation map for agents. Built from tracked and unignored files; ign
 ## Tree
 _Limits: depth 5, 12 dirs/level, 12 files/level._
 
-- `EngineCore/` (686)
+- `EngineCore/` (690)
   - `vendor/` (261)
     - `ffmpeg-win64-lgpl/` (243)
       - `include/` (144)
@@ -95,7 +95,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
     - `json`
     - `lz4`
     - `miniaudio`
-  - `include/` (132)
+  - `include/` (133)
     - `rendering/` (57)
       - `raster/` (16)
         - `brush_program_set.h`
@@ -158,6 +158,20 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `viewport_camera_controller.h`
       - `viewport_camera_math.h`
       - `visual_transform.h`
+    - `common/` (16)
+      - `blend_mode.h`
+      - `brush_settings_utils.h`
+      - `byte_io.h`
+      - `constants.h`
+      - `engine_defaults.h`
+      - `icon_lib.h`
+      - `image_rgba8.h`
+      - `linear_rgba_image.h`
+      - `log.h`
+      - `lz4_compression.h`
+      - `numeric_utils.h`
+      - `raster_pixel_conversion.h`
+      - `...` (+0 dirs, +4 files)
     - `gpu/` (16)
       - `dxgi_factory.h`
       - `effect_shader_compiler.h`
@@ -172,20 +186,6 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `scratch_fbo.h`
       - `shader.h`
       - `...` (+0 dirs, +4 files)
-    - `common/` (15)
-      - `blend_mode.h`
-      - `brush_settings_utils.h`
-      - `byte_io.h`
-      - `constants.h`
-      - `engine_defaults.h`
-      - `icon_lib.h`
-      - `image_rgba8.h`
-      - `linear_rgba_image.h`
-      - `log.h`
-      - `lz4_compression.h`
-      - `numeric_utils.h`
-      - `raster_pixel_conversion.h`
-      - `...` (+0 dirs, +3 files)
     - `io/` (14)
       - `media/` (10)
         - `animated_brush_tip_loader.h`
@@ -238,7 +238,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `asset_resolver.h`
       - `asset_uri.h`
     - `engine_api.h`
-  - `src/` (106)
+  - `src/` (107)
     - `rendering/` (51)
       - `raster/` (14)
         - `brush_program_set.cpp`
@@ -350,19 +350,20 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
       - `audio_preview_player.cpp`
       - `audio_source_cache.cpp`
       - `miniaudio_impl.cpp`
+    - `common/` (4)
+      - `icon_lib.cpp`
+      - `lz4_compression.cpp`
+      - `rgba8_shuffle.cpp`
+      - `utilities.cpp`
     - `engine/` (4)
       - `engine_api_validation.cpp`
       - `engine_command_handler.cpp`
       - `engine_instance.cpp`
       - `media_batch_abi.cpp`
-    - `common/` (3)
-      - `icon_lib.cpp`
-      - `lz4_compression.cpp`
-      - `utilities.cpp`
     - `assets/` (1)
       - `asset_resolver.cpp`
     - `engine_api.cpp`
-  - `tests/` (90)
+  - `tests/` (91)
     - `test_assets/` (15)
       - `effect_packages/` (14)
         - `valid_grunge/` (5)
@@ -388,7 +389,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
     - `brush_stamp_packing_test.cpp`
     - `brush_stroke_sampler_test.cpp`
     - `codec_capability_fingerprint_test.cpp`
-    - `...` (+0 dirs, +63 files)
+    - `...` (+0 dirs, +64 files)
   - `assets/` (81)
     - `brush_resources/` (37)
     - `shaders/` (25)
@@ -457,9 +458,10 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
     - `preset_extractor.py`
     - `view_hose.py`
     - `web_qr.png`
-  - `benchmarks/` (2)
+  - `benchmarks/` (3)
     - `CMakeLists.txt`
     - `animation_app_test_bench.cpp`
+    - `frame_cache_bench.cpp`
   - `CMakeLists.txt`
   - `CMakePresets.json`
   - `.clangd`
@@ -826,7 +828,7 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
     - `docking/` (1)
       - `docking_split_builder_test.dart`
   - `widget_test.dart`
-- `docs/` (55)
+- `docs/` (57)
   - `TabbedView/` (23)
     - `classic_theme.dart.txt`
     - `close_button_tooltip.dart.txt`
@@ -867,13 +869,14 @@ _Limits: depth 5, 12 dirs/level, 12 files/level._
   - `effect_spec.md`
   - `feature_checklist.md`
   - `flutter_guidance.md`
+  - `frame_cache_optimization_tracker.md`
+  - `gl_state_cache_refactor_plan.md`
   - `index.md`
   - `mask_system_implementation_plan.md`
   - `mask_system_phase1_seams.md`
   - `memory_and_cache_implementation_plan.md`
   - `native_core.md`
-  - `tile_aware_raster_payload_plan.md`
-  - `undo_redo_cleanup.md`
+  - `...` (+0 dirs, +2 files)
 - `assets/` (29)
   - `icons/` (29)
 - `windows/` (26)

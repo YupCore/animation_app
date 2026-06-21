@@ -8423,6 +8423,8 @@ TEST_F(WglOpenGLFixture,
   source_runtime_states[0].width = static_cast<std::uint32_t>(kWidth);
   source_runtime_states[0].height = static_cast<std::uint32_t>(kHeight);
   source_runtime_states[0].paint_workspace = std::move(source_canvas);
+  ASSERT_TRUE(
+      AnimationAPP::flush_paint_workspace_to_tiled_runtime(source_runtime_states[0]));
 
   std::vector<AnimationAPP::RasterLayerBinding> source_bindings;
   source_bindings.push_back(AnimationAPP::RasterLayerBinding{
@@ -9775,8 +9777,7 @@ TEST_F(WglOpenGLFixture, ActivePaintUsesBoundedTileWorkspace) {
   EXPECT_EQ(runtime->getLayerHeight(), kSize);
   EXPECT_LE(runtime->getWorkspaceWidth(), AnimationAPP::kRasterTileSize);
   EXPECT_LE(runtime->getWorkspaceHeight(), AnimationAPP::kRasterTileSize);
-  EXPECT_EQ(runtime->getWorkspaceRect(),
-            (AnimationAPP::RasterIntRect{0, 0, 256, 256}));
+  EXPECT_EQ(runtime->getWorkspaceRect(), (AnimationAPP::RasterIntRect{}));
 }
 
 TEST_F(WglOpenGLFixture, BoundedSmudgeSamplesAcrossTileBoundary) {

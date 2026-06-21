@@ -5,6 +5,7 @@
 #include "common/log.h"
 #include "common/utilities.h"
 #include "gpu/gl_helpers.h"
+#include "rendering/render_debug.h"
 
 #include <string>
 
@@ -255,7 +256,9 @@ bool load_brush_shader_variant(
     }
 
     program_set.bindBrushShaderStaticUniforms(shader);
+    render_debug_log_gl_errors("BrushProgramSet::load_brush_shader_variant after static uniforms");
     cache_brush_uniforms(shader, &brush_uniforms[variant_index]);
+    render_debug_log_gl_errors("BrushProgramSet::load_brush_shader_variant after cache uniforms");
     return true;
 }
 
@@ -466,6 +469,7 @@ bool BrushProgramSet::initialize() {
         composite_shader.bindSamplerUnit("uScratch", 1);
         composite_shader.bindSamplerUnit("uNoiseMap", 2);
     }
+    render_debug_log_gl_errors("BrushProgramSet::initialize after composite sampler uniforms");
 
     if (!filter_apply_shader.loadFromSource(composite_vert_src, filter_apply_frag_src)) {
         ENGINE_LOG("BrushProgramSet::initialize - Failed to compile filter apply shader");
@@ -478,6 +482,7 @@ bool BrushProgramSet::initialize() {
         filter_apply_shader.bindSamplerUnit("uFilterResult", 1);
         filter_apply_shader.bindSamplerUnit("uFilterMask", 2);
     }
+    render_debug_log_gl_errors("BrushProgramSet::initialize after filter sampler uniforms");
 
     if (!source_over_shader.loadFromSource(composite_vert_src, source_over_frag_src)) {
         ENGINE_LOG("BrushProgramSet::initialize - Failed to compile source-over shader");
@@ -492,6 +497,7 @@ bool BrushProgramSet::initialize() {
         source_over_shader.setInt("uHasDestination", 0);
         source_over_shader.setInt("uOutputPremul", 0);
     }
+    render_debug_log_gl_errors("BrushProgramSet::initialize after source-over uniforms");
 
     return createInstanceMeshes();
 }
@@ -577,6 +583,7 @@ const SourceOverUniformLocations& BrushProgramSet::sourceOverUniforms() const {
 
 void BrushProgramSet::bindBrushShaderStaticUniforms(Shader& shader) {
     shader.bindUniformBlock("bufferBrushSettings", 0, "BrushProgramSet::bindBrushShaderStaticUniforms");
+    render_debug_log_gl_errors("BrushProgramSet::bindBrushShaderStaticUniforms after uniform block");
 
     const ScopedProgram program_scope(shader.getID());
     shader.bindSamplerUnit("uBrushTip", 0);
@@ -584,6 +591,7 @@ void BrushProgramSet::bindBrushShaderStaticUniforms(Shader& shader) {
     shader.bindSamplerUnit("uMaskBrushTip", 2);
     shader.bindSamplerUnit("uMaskBrushTipArray", 3);
     shader.bindSamplerUnit("uCanvasState", 6);
+    render_debug_log_gl_errors("BrushProgramSet::bindBrushShaderStaticUniforms after samplers");
 }
 
 BrushShaderVariant BrushProgramSet::selectBrushVariant(

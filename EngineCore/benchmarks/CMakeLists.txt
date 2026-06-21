@@ -16,6 +16,7 @@ target_include_directories(animation_app_test_bench
         ${CMAKE_CURRENT_SOURCE_DIR}/../include
         ${CMAKE_CURRENT_SOURCE_DIR}/../vendor/glad/include
         ${CMAKE_CURRENT_SOURCE_DIR}/../vendor/glm/glm
+        ${CMAKE_CURRENT_SOURCE_DIR}/../vendor/json/include
 )
 
 target_include_directories(frame_cache_bench
