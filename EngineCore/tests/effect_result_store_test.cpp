@@ -52,10 +52,12 @@ struct EffectStoreHeaderForTest {
     std::uint64_t compressed_bytes = 0u;
     std::uint32_t compression_layout = 0u;
     std::uint32_t alpha_mode = 0u;
+    std::uint32_t block_count = 0u;
+    std::uint32_t block_table_bytes = 0u;
 };
 #pragma pack(pop)
 
-constexpr std::uint32_t kEffectStoreHeaderVersionForTest = 2u;
+constexpr std::uint32_t kEffectStoreHeaderVersionForTest = 3u;
 constexpr std::uint32_t kEffectStoreLayoutChannelMajorForTest = 1u;
 constexpr std::uint32_t kEffectStoreLayoutInterleavedForTest = 2u;
 constexpr std::uint32_t kEffectStoreAlphaStoredForTest = 0u;
@@ -63,8 +65,8 @@ constexpr std::uint32_t kEffectStoreAlphaConstant255ForTest = 1u;
 constexpr std::uint32_t kEffectStoreAlphaConstant0ForTest = 2u;
 
 static_assert(
-    sizeof(EffectStoreHeaderForTest) == 100u,
-    "Effect store test header must match production v2 header");
+    sizeof(EffectStoreHeaderForTest) == 108u,
+    "Effect store test header must match production v3 header");
 
 fs::path unique_folder(const char* stem) {
     const auto stamp = static_cast<unsigned long long>(
@@ -554,7 +556,7 @@ TEST_F(EffectResultStoreFixture, CleanupKeepsDiskUsageWithinBudget) {
     const std::string session_identity = "budget_session";
     const fs::path root = namespaced_root(session_identity);
     AnimationAPP::EffectResultStoreConfig config = make_store_config(session_identity);
-    config.max_bytes = 260u;
+    config.max_bytes = 340u;
     AnimationAPP::EffectResultStore store(config);
     AnimationAPP::Framebuffer source = make_rgba8_framebuffer("EffectResultBudgetSource", 4, 3);
     upload_top_to_bottom_rgba8(
@@ -581,13 +583,13 @@ TEST_F(EffectResultStoreFixture, CleanupKeepsDiskUsageWithinBudget) {
     EXPECT_FALSE(fs::exists(path_a));
     EXPECT_TRUE(fs::exists(path_b));
     EXPECT_TRUE(fs::exists(path_c));
-    EXPECT_LE(total_cache_bytes(root), 260u);
+    EXPECT_LE(total_cache_bytes(root), 340u);
 }
 
 TEST_F(EffectResultStoreFixture, StatsTrackStoreLoadAndBudgetCleanup) {
     const std::string session_identity = "stats_session";
     AnimationAPP::EffectResultStoreConfig config = make_store_config(session_identity);
-    config.max_bytes = 260u;
+    config.max_bytes = 340u;
     AnimationAPP::EffectResultStore store(config);
     AnimationAPP::Framebuffer source =
         make_rgba8_framebuffer("EffectResultStatsSource", 4, 3);

@@ -603,6 +603,7 @@ bool encode_tile_payload_blob_from_tiles(
     }
     std::vector<std::uint8_t> seen_tiles(tile_slot_count, 0u);
     std::vector<std::uint8_t> tile_records;
+    std::vector<std::uint8_t> compressed_bytes;
     std::uint32_t tile_record_count = 0u;
     for (std::size_t tile_index : sorted_indices) {
         const RasterPayloadTilePixels& tile = tiles[tile_index];
@@ -665,22 +666,25 @@ bool encode_tile_payload_blob_from_tiles(
             continue;
         }
 
-        std::vector<std::uint8_t> compressed_bytes;
-        if (!compression::lz4_compress_block(
+        std::size_t compressed_size = 0u;
+        if (!compression::lz4_compress_block_reuse(
                 analysis.shuffled_bytes.data(),
                 analysis.shuffled_bytes.size(),
-                &compressed_bytes)) {
+                &compressed_bytes,
+                &compressed_size)) {
             return false;
         }
         const bool use_lz4 =
-            !compressed_bytes.empty() &&
-            compressed_bytes.size() < analysis.shuffled_bytes.size();
+            compressed_size != 0u &&
+            compressed_size < analysis.shuffled_bytes.size();
         const RasterPayloadTileEncoding encoding = use_lz4
             ? RasterPayloadTileEncoding::Lz4Shuffled
             : RasterPayloadTileEncoding::RawShuffled;
-        const std::vector<std::uint8_t>& payload_bytes =
-            use_lz4 ? compressed_bytes : analysis.shuffled_bytes;
-        if (payload_bytes.size() >
+        const std::uint8_t* payload_bytes =
+            use_lz4 ? compressed_bytes.data() : analysis.shuffled_bytes.data();
+        const std::size_t payload_size =
+            use_lz4 ? compressed_size : analysis.shuffled_bytes.size();
+        if (payload_size >
             static_cast<std::size_t>((std::numeric_limits<std::uint32_t>::max)())) {
             return false;
         }
@@ -689,13 +693,13 @@ bool encode_tile_payload_blob_from_tiles(
                 tile_x,
                 tile_y,
                 encoding,
-                static_cast<std::uint32_t>(payload_bytes.size()))) {
+                static_cast<std::uint32_t>(payload_size))) {
             return false;
         }
         tile_records.insert(
             tile_records.end(),
-            payload_bytes.begin(),
-            payload_bytes.end());
+            payload_bytes,
+            payload_bytes + payload_size);
         ++tile_record_count;
     }
 

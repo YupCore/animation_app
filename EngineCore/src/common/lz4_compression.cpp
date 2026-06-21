@@ -10,11 +10,31 @@ bool lz4_compress_block(
     const std::uint8_t* input_bytes,
     std::size_t input_size,
     std::vector<std::uint8_t>* out_bytes) {
+    std::size_t compressed_size = 0u;
+    if (!lz4_compress_block_reuse(
+            input_bytes,
+            input_size,
+            out_bytes,
+            &compressed_size)) {
+        return false;
+    }
+    out_bytes->resize(compressed_size);
+    return true;
+}
+
+bool lz4_compress_block_reuse(
+    const std::uint8_t* input_bytes,
+    std::size_t input_size,
+    std::vector<std::uint8_t>* out_bytes,
+    std::size_t* out_compressed_size) {
     if (!out_bytes) {
         return false;
     }
-    out_bytes->clear();
+    if (out_compressed_size) {
+        *out_compressed_size = 0u;
+    }
     if (input_size == 0u) {
+        out_bytes->clear();
         return true;
     }
     if (!input_bytes ||
@@ -28,7 +48,11 @@ bool lz4_compress_block(
         return false;
     }
 
-    out_bytes->resize(static_cast<std::size_t>(compressed_capacity));
+    const std::size_t required_capacity =
+        static_cast<std::size_t>(compressed_capacity);
+    if (out_bytes->size() < required_capacity) {
+        out_bytes->resize(required_capacity);
+    }
     const int compressed_size = LZ4_compress_default(
         reinterpret_cast<const char*>(input_bytes),
         reinterpret_cast<char*>(out_bytes->data()),
@@ -39,7 +63,9 @@ bool lz4_compress_block(
         return false;
     }
 
-    out_bytes->resize(static_cast<std::size_t>(compressed_size));
+    if (out_compressed_size) {
+        *out_compressed_size = static_cast<std::size_t>(compressed_size);
+    }
     return true;
 }
 

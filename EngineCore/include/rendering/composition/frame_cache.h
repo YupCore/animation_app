@@ -3,6 +3,7 @@
 #include "gpu/framebuffer.h"
 
 #include <cstdint>
+#include <cstddef>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -151,9 +152,18 @@ private:
     bool ensureTarget(FrameCacheEntry& entry, int width, int height);
     FrameCacheHistory& touchHistory(const FrameCacheKey& key);
     void pruneHistory();
+    std::size_t entryIndex(const FrameCacheEntry& entry) const;
+    FrameCacheEntry* indexedEntry(const FrameCacheKey& key, bool require_valid);
+    void indexEntry(std::size_t index);
+    void eraseEntryIndex(std::size_t index);
+    void releaseIndexedEntryStorage(
+        FrameCacheEntry& entry,
+        FrameCacheStats* stats,
+        bool count_eviction);
 
     FrameCacheConfig m_config;
     std::vector<FrameCacheEntry> m_entries;
+    std::unordered_multimap<std::uint64_t, std::size_t> m_entry_index;
     std::unordered_map<std::uint64_t, FrameCacheHistory> m_history;
     std::uint64_t m_current_tick = 1u;
     FrameCacheStats m_stats;

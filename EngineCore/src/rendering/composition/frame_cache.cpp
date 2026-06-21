@@ -216,6 +216,8 @@ bool FrameCache::initialize(const FrameCacheConfig& config) {
 
     m_config = config;
     m_entries.resize(config.max_entries);
+    m_entry_index.clear();
+    m_entry_index.reserve(config.max_entries);
     m_history.clear();
     m_current_tick = 1u;
     m_stats = FrameCacheStats{};
@@ -227,9 +229,10 @@ bool FrameCache::initialize(const FrameCacheConfig& config) {
 
 void FrameCache::shutdown() {
     for (FrameCacheEntry& entry : m_entries) {
-        release_entry_storage(entry, nullptr, &m_stats.current_bytes, false);
+        releaseIndexedEntryStorage(entry, nullptr, false);
     }
     m_entries.clear();
+    m_entry_index.clear();
     m_history.clear();
     m_config = FrameCacheConfig{};
     m_current_tick = 1u;
@@ -249,24 +252,25 @@ Framebuffer* FrameCache::find(const FrameCacheKey& key) {
     history.request_count += 1u;
     history.last_use_tick = m_current_tick;
 
-    for (FrameCacheEntry& entry : m_entries) {
-        if (!entry.valid || !(entry.key == key)) {
-            continue;
+    if (FrameCacheEntry* entry = indexedEntry(key, true)) {
+        if (!entry->target.isValid()) {
+            eraseEntryIndex(entryIndex(*entry));
+            entry->valid = false;
+            ++m_stats.misses;
+            return nullptr;
         }
-        if (!entry.target.isValid()) {
-            entry.valid = false;
-            continue;
+        if (entry->target.getWidth() != static_cast<int>(key.output_width) ||
+            entry->target.getHeight() != static_cast<int>(key.output_height)) {
+            eraseEntryIndex(entryIndex(*entry));
+            entry->valid = false;
+            ++m_stats.misses;
+            return nullptr;
         }
-        if (entry.target.getWidth() != static_cast<int>(key.output_width) ||
-            entry.target.getHeight() != static_cast<int>(key.output_height)) {
-            entry.valid = false;
-            continue;
-        }
-        entry.last_use_tick = m_current_tick;
-        entry.reuse_count += 1u;
+        entry->last_use_tick = m_current_tick;
+        entry->reuse_count += 1u;
         ++m_stats.hits;
         history.hit_count += 1u;
-        return &entry.target;
+        return &entry->target;
     }
 
     ++m_stats.misses;
@@ -305,12 +309,7 @@ Framebuffer* FrameCache::acquireWriteTarget(
     FrameCacheEntry* selected = nullptr;
     bool selected_replaces_existing_valid = false;
 
-    for (FrameCacheEntry& entry : m_entries) {
-        if (entry.valid && entry.key == key) {
-            selected = &entry;
-            break;
-        }
-    }
+    selected = indexedEntry(key, true);
 
     if (!selected) {
         for (FrameCacheEntry& entry : m_entries) {
@@ -376,15 +375,16 @@ Framebuffer* FrameCache::acquireWriteTarget(
                 return nullptr;
             }
 
-            release_entry_storage(
+            releaseIndexedEntryStorage(
                 *reclaim_candidate,
                 &m_stats,
-                &m_stats.current_bytes,
                 reclaim_candidate->valid);
         }
     }
 
+    const std::size_t selected_index = entryIndex(*selected);
     if (!ensureTarget(*selected, width, height)) {
+        eraseEntryIndex(selected_index);
         if (!selected->target.isValid()) {
             m_stats.current_bytes = (m_stats.current_bytes > selected_previous_bytes)
                                         ? (m_stats.current_bytes - selected_previous_bytes)
@@ -399,12 +399,14 @@ Framebuffer* FrameCache::acquireWriteTarget(
         ++m_stats.evictions;
         m_stats.evicted_bytes += selected_previous_bytes;
     }
+    eraseEntryIndex(selected_index);
     m_stats.current_bytes = m_stats.current_bytes - selected_previous_bytes + requested_bytes;
     m_stats.peak_bytes = std::max(m_stats.peak_bytes, m_stats.current_bytes);
     selected->key = key;
     selected->byte_size = requested_bytes;
     selected->valid = false;
     selected->last_use_tick = m_current_tick;
+    indexEntry(selected_index);
     return &selected->target;
 }
 
@@ -422,18 +424,17 @@ bool FrameCache::markFilled(
     history.render_cost_ewma_us =
         update_cost_ewma(history.render_cost_ewma_us, render_cost_us);
 
-    for (FrameCacheEntry& entry : m_entries) {
-        if (!(entry.key == key)) {
-            continue;
+    if (FrameCacheEntry* entry = indexedEntry(key, false)) {
+        if (!entry->target.isValid()) {
+            eraseEntryIndex(entryIndex(*entry));
+            entry->valid = false;
+            return false;
         }
-        if (!entry.target.isValid()) {
-            entry.valid = false;
-            continue;
-        }
-        if (entry.target.getWidth() != static_cast<int>(key.output_width) ||
-            entry.target.getHeight() != static_cast<int>(key.output_height)) {
-            entry.valid = false;
-            continue;
+        if (entry->target.getWidth() != static_cast<int>(key.output_width) ||
+            entry->target.getHeight() != static_cast<int>(key.output_height)) {
+            eraseEntryIndex(entryIndex(*entry));
+            entry->valid = false;
+            return false;
         }
 
         if (!admission.allow_store) {
@@ -442,7 +443,7 @@ bool FrameCache::markFilled(
             log_admission_decision(
                 "explicit_reject",
                 key,
-                entry,
+                *entry,
                 history.request_count,
                 history.hit_count,
                 history.render_cost_ewma_us,
@@ -450,17 +451,17 @@ bool FrameCache::markFilled(
                 false,
                 false,
                 false);
-            release_entry_storage(entry, nullptr, &m_stats.current_bytes, false);
-            entry.reuse_count = 0u;
-            entry.render_cost_ewma_us = 0u;
-            entry.last_use_tick = m_current_tick;
+            releaseIndexedEntryStorage(*entry, nullptr, false);
+            entry->reuse_count = 0u;
+            entry->render_cost_ewma_us = 0u;
+            entry->last_use_tick = m_current_tick;
             return false;
         }
 
         if (should_apply_preview_admission_policy(key, render_cost_us)) {
             ++m_stats.admission_attempts;
 
-            const std::uint64_t requested_bytes = entry.byte_size;
+            const std::uint64_t requested_bytes = entry->byte_size;
             const std::uint64_t frame_budget_threshold =
                 (frame_budget_us > 0u && m_config.preview_budget_divisor > 0u)
                     ? (frame_budget_us /
@@ -489,7 +490,7 @@ bool FrameCache::markFilled(
                 log_admission_decision(
                     "reject",
                     key,
-                    entry,
+                    *entry,
                     history.request_count,
                     history.hit_count,
                     history.render_cost_ewma_us,
@@ -497,10 +498,10 @@ bool FrameCache::markFilled(
                     repeated_enough,
                     expensive_enough,
                     oversized_entry);
-                release_entry_storage(entry, nullptr, &m_stats.current_bytes, false);
-                entry.reuse_count = 0u;
-                entry.render_cost_ewma_us = 0u;
-                entry.last_use_tick = m_current_tick;
+                releaseIndexedEntryStorage(*entry, nullptr, false);
+                entry->reuse_count = 0u;
+                entry->render_cost_ewma_us = 0u;
+                entry->last_use_tick = m_current_tick;
                 return false;
             }
 
@@ -508,7 +509,7 @@ bool FrameCache::markFilled(
             log_admission_decision(
                 "accept",
                 key,
-                entry,
+                *entry,
                 history.request_count,
                 history.hit_count,
                 history.render_cost_ewma_us,
@@ -518,11 +519,11 @@ bool FrameCache::markFilled(
                 oversized_entry);
         }
 
-        entry.valid = true;
-        entry.last_use_tick = m_current_tick;
-        entry.render_cost_ewma_us = history.render_cost_ewma_us;
-        entry.reuse_count = history.hit_count;
-        history.byte_size = entry.byte_size;
+        entry->valid = true;
+        entry->last_use_tick = m_current_tick;
+        entry->render_cost_ewma_us = history.render_cost_ewma_us;
+        entry->reuse_count = history.hit_count;
+        history.byte_size = entry->byte_size;
         ++m_stats.stores;
         return true;
     }
@@ -557,6 +558,7 @@ void FrameCache::invalidateComposition(std::uint32_t composition_id) {
             if (entry.valid) {
                 ++m_stats.invalidations;
             }
+            eraseEntryIndex(entryIndex(entry));
             entry.valid = false;
         }
     }
@@ -581,6 +583,7 @@ void FrameCache::invalidateLayer(
         if (entry.valid) {
             ++m_stats.invalidations;
         }
+        eraseEntryIndex(entryIndex(entry));
         entry.valid = false;
     }
 }
@@ -593,7 +596,7 @@ void FrameCache::invalidateAll() {
         if (entry.valid) {
             ++m_stats.invalidations;
         }
-        release_entry_storage(entry, &m_stats, &m_stats.current_bytes, false);
+        releaseIndexedEntryStorage(entry, &m_stats, false);
     }
 }
 
@@ -632,6 +635,62 @@ bool FrameCache::ensureTarget(FrameCacheEntry& entry, int width, int height) {
         entry.target,
         "FrameCacheEntry",
         expected_desc);
+}
+
+std::size_t FrameCache::entryIndex(const FrameCacheEntry& entry) const {
+    return static_cast<std::size_t>(&entry - m_entries.data());
+}
+
+FrameCacheEntry* FrameCache::indexedEntry(
+    const FrameCacheKey& key,
+    bool require_valid) {
+    const std::uint64_t key_hash = hash_frame_cache_key(key);
+    const auto range = m_entry_index.equal_range(key_hash);
+    for (auto it = range.first; it != range.second; ++it) {
+        if (it->second >= m_entries.size()) {
+            continue;
+        }
+        FrameCacheEntry& entry = m_entries[it->second];
+        if (!(entry.key == key)) {
+            continue;
+        }
+        if (require_valid && !entry.valid) {
+            continue;
+        }
+        return &entry;
+    }
+    return nullptr;
+}
+
+void FrameCache::indexEntry(std::size_t index) {
+    if (index >= m_entries.size()) {
+        return;
+    }
+    eraseEntryIndex(index);
+    m_entry_index.emplace(hash_frame_cache_key(m_entries[index].key), index);
+}
+
+void FrameCache::eraseEntryIndex(std::size_t index) {
+    if (index >= m_entries.size()) {
+        return;
+    }
+    const std::uint64_t key_hash = hash_frame_cache_key(m_entries[index].key);
+    const auto range = m_entry_index.equal_range(key_hash);
+    for (auto it = range.first; it != range.second;) {
+        if (it->second == index) {
+            it = m_entry_index.erase(it);
+            continue;
+        }
+        ++it;
+    }
+}
+
+void FrameCache::releaseIndexedEntryStorage(
+    FrameCacheEntry& entry,
+    FrameCacheStats* stats,
+    bool count_eviction) {
+    eraseEntryIndex(entryIndex(entry));
+    release_entry_storage(entry, stats, &m_stats.current_bytes, count_eviction);
 }
 
 FrameCache::FrameCacheHistory& FrameCache::touchHistory(const FrameCacheKey& key) {

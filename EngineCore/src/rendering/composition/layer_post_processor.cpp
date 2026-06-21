@@ -570,12 +570,14 @@ bool LayerPostProcessor::executeEffectStage(
   }
 
   const Framebuffer* stage_output = effect_result;
+  bool runtime_cache_stored = false;
   if (!force_full_render &&
       applied_effect &&
       request.cache_key &&
       cache_write_target) {
     if (GlHelpers::copyFramebufferColor(*effect_result, *cache_write_target)) {
-      request.cache->markFilled(*request.cache_key, effect_render_cost_us, 0u);
+      runtime_cache_stored =
+          request.cache->markFilled(*request.cache_key, effect_render_cost_us, 0u);
       stage_output = cache_write_target;
       out_stage->from_cache = true;
     }
@@ -584,13 +586,14 @@ bool LayerPostProcessor::executeEffectStage(
       applied_effect &&
       request.cache &&
       request.cache_key &&
+      runtime_cache_stored &&
       !live_edit_source &&
       request.cache->shouldPersistPostEffectResult(
           *request.cache_key,
           effect_render_cost_us)) {
     m_effect_result_store.store(
         *request.cache_key,
-        *stage_output,
+        *effect_result,
         EffectResultStoreAdmission{
             true,
             live_edit_source,

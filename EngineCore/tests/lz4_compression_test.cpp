@@ -48,6 +48,36 @@ TEST(Lz4CompressionTest, SupportsEmptyPayload) {
     EXPECT_TRUE(decoded.empty());
 }
 
+TEST(Lz4CompressionTest, ReuseKeepsScratchCapacityAndReportsValidSize) {
+    const std::vector<std::uint8_t> input(1024u * 1024u, 7u);
+
+    std::vector<std::uint8_t> compressed;
+    std::size_t compressed_size = 0u;
+    ASSERT_TRUE(AnimationAPP::compression::lz4_compress_block_reuse(
+        input.data(),
+        input.size(),
+        &compressed,
+        &compressed_size));
+    ASSERT_GT(compressed_size, 0u);
+    EXPECT_GT(compressed.size(), compressed_size);
+
+    const std::size_t scratch_size = compressed.size();
+    ASSERT_TRUE(AnimationAPP::compression::lz4_compress_block_reuse(
+        input.data(),
+        input.size(),
+        &compressed,
+        &compressed_size));
+    EXPECT_EQ(compressed.size(), scratch_size);
+
+    std::vector<std::uint8_t> decoded;
+    ASSERT_TRUE(AnimationAPP::compression::lz4_decompress_block(
+        compressed.data(),
+        compressed_size,
+        input.size(),
+        &decoded));
+    EXPECT_EQ(decoded, input);
+}
+
 TEST(Lz4CompressionTest, RejectsCorruptedPayload) {
     const std::vector<std::uint8_t> input(1024u, 123u);
     std::vector<std::uint8_t> compressed;

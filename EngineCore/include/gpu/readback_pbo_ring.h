@@ -2,6 +2,7 @@
 
 #include "gpu/gl_includes.h"
 
+#include <cstddef>
 #include <cstdint>
 
 namespace AnimationAPP {
@@ -118,6 +119,9 @@ private:
     struct Slot {
         GLuint pbo = 0u;
         GLsync fence = nullptr;
+        void* persistent_map = nullptr;
+        std::size_t byte_count = 0u;
+        bool persistent = false;
         ReadbackPboMetadata metadata{};
     };
 

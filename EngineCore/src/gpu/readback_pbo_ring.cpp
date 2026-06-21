@@ -12,6 +12,16 @@ namespace AnimationAPP {
 namespace {
 
 constexpr GLbitfield kMapReadBits = GL_MAP_READ_BIT;
+constexpr GLbitfield kPersistentMapReadBits =
+    GL_MAP_READ_BIT | GL_MAP_PERSISTENT_BIT | GL_MAP_COHERENT_BIT;
+
+bool supports_persistent_pbo_mapping() {
+#if defined(GL_ARB_buffer_storage)
+    return GLAD_GL_ARB_buffer_storage != 0 && glBufferStorage != nullptr;
+#else
+    return false;
+#endif
+}
 
 } // namespace
 
@@ -67,13 +77,45 @@ bool ReadbackPboRing::allocateSlot(
     if (slot.pbo == 0u) {
         return false;
     }
+    const std::size_t byte_count =
+        static_cast<std::size_t>(row_bytes) * static_cast<std::size_t>(height);
     glBindBuffer(GL_PIXEL_PACK_BUFFER, slot.pbo);
+
+    if (supports_persistent_pbo_mapping()) {
+        glBufferStorage(
+            GL_PIXEL_PACK_BUFFER,
+            static_cast<GLsizeiptr>(byte_count),
+            nullptr,
+            kPersistentMapReadBits);
+        slot.persistent_map = glMapBufferRange(
+            GL_PIXEL_PACK_BUFFER,
+            0,
+            static_cast<GLsizeiptr>(byte_count),
+            kPersistentMapReadBits);
+        if (slot.persistent_map) {
+            slot.persistent = true;
+            slot.byte_count = byte_count;
+            glBindBuffer(GL_PIXEL_PACK_BUFFER, 0u);
+            return true;
+        }
+        ENGINE_LOG_WARN(
+            "ReadbackPboRing::allocateSlot - persistent PBO map failed, falling back");
+        glBindBuffer(GL_PIXEL_PACK_BUFFER, 0u);
+        glDeleteBuffers(1, &slot.pbo);
+        slot.pbo = 0u;
+        glGenBuffers(1, &slot.pbo);
+        if (slot.pbo == 0u) {
+            return false;
+        }
+        glBindBuffer(GL_PIXEL_PACK_BUFFER, slot.pbo);
+    }
+
     glBufferData(
         GL_PIXEL_PACK_BUFFER,
-        static_cast<GLsizeiptr>(row_bytes) *
-            static_cast<GLsizeiptr>(height),
+        static_cast<GLsizeiptr>(byte_count),
         nullptr,
         GL_STREAM_READ);
+    slot.byte_count = byte_count;
     glBindBuffer(GL_PIXEL_PACK_BUFFER, 0u);
     return true;
 }
@@ -83,10 +125,18 @@ void ReadbackPboRing::destroySlot(Slot& slot) {
         glDeleteSync(slot.fence);
         slot.fence = nullptr;
     }
+    if (slot.persistent_map && slot.pbo != 0u) {
+        glBindBuffer(GL_PIXEL_PACK_BUFFER, slot.pbo);
+        glUnmapBuffer(GL_PIXEL_PACK_BUFFER);
+        glBindBuffer(GL_PIXEL_PACK_BUFFER, 0u);
+        slot.persistent_map = nullptr;
+    }
     if (slot.pbo != 0u) {
         glDeleteBuffers(1, &slot.pbo);
         slot.pbo = 0u;
     }
+    slot.byte_count = 0u;
+    slot.persistent = false;
     slot.metadata = ReadbackPboMetadata{};
 }
 
@@ -372,8 +422,14 @@ bool ReadbackPboRing::readSlotInto(
     const std::size_t source_row_bytes = static_cast<std::size_t>(m_row_bytes);
     const std::size_t copy_bytes =
         source_row_bytes * static_cast<std::size_t>(m_height);
-    void* mapped = glMapBufferRange(
-        GL_PIXEL_PACK_BUFFER, 0, static_cast<GLsizeiptr>(copy_bytes), kMapReadBits);
+    void* mapped = slot.persistent_map;
+    if (!mapped) {
+        mapped = glMapBufferRange(
+            GL_PIXEL_PACK_BUFFER,
+            0,
+            static_cast<GLsizeiptr>(copy_bytes),
+            kMapReadBits);
+    }
     if (!mapped) {
         glBindBuffer(GL_PIXEL_PACK_BUFFER, 0u);
         ENGINE_LOG_ERROR("ReadbackPboRing - glMapBufferRange returned null");
@@ -395,7 +451,9 @@ bool ReadbackPboRing::readSlotInto(
                 copied_row_bytes);
         }
     }
-    glUnmapBuffer(GL_PIXEL_PACK_BUFFER);
+    if (!slot.persistent_map) {
+        glUnmapBuffer(GL_PIXEL_PACK_BUFFER);
+    }
     glBindBuffer(GL_PIXEL_PACK_BUFFER, 0u);
     if (out_published_metadata) {
         *out_published_metadata = slot.metadata;

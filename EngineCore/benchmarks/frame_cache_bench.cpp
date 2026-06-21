@@ -428,6 +428,8 @@ void append_byte_prep_rows(
     std::vector<std::uint8_t> shuffled;
     std::vector<std::uint8_t> compressed_direct;
     std::vector<std::uint8_t> compressed_shuffled;
+    std::size_t compressed_direct_size = 0u;
+    std::size_t compressed_shuffled_size = 0u;
     for (std::uint32_t iteration = 0u;
          iteration < config.warmup + config.iterations;
          ++iteration) {
@@ -445,19 +447,25 @@ void append_byte_prep_rows(
         row.shuffle_ms = elapsed_ms(start);
 
         start = Clock::now();
-        (void)AnimationAPP::compression::lz4_compress_block(
-            pixels.data(), pixels.size(), &compressed_direct);
+        (void)AnimationAPP::compression::lz4_compress_block_reuse(
+            pixels.data(),
+            pixels.size(),
+            &compressed_direct,
+            &compressed_direct_size);
         row.direct_compress_ms = elapsed_ms(start);
 
         start = Clock::now();
-        (void)AnimationAPP::compression::lz4_compress_block(
-            shuffled.data(), shuffled.size(), &compressed_shuffled);
+        (void)AnimationAPP::compression::lz4_compress_block_reuse(
+            shuffled.data(),
+            shuffled.size(),
+            &compressed_shuffled,
+            &compressed_shuffled_size);
         row.shuffled_compress_ms = elapsed_ms(start);
 
         row.direct_compressed_bytes =
-            static_cast<std::uint64_t>(compressed_direct.size());
+            static_cast<std::uint64_t>(compressed_direct_size);
         row.shuffled_compressed_bytes =
-            static_cast<std::uint64_t>(compressed_shuffled.size());
+            static_cast<std::uint64_t>(compressed_shuffled_size);
         row.checksum = fnv1a64(shuffled.data(), shuffled.size());
         if (iteration >= config.warmup) {
             rows->push_back(row);

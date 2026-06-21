@@ -50,6 +50,13 @@ struct EffectResultStoreStats {
     std::uint64_t peak_bytes = 0u;
 };
 
+struct EffectResultStoreBlock {
+    std::uint64_t uncompressed_offset = 0u;
+    std::uint64_t compressed_offset = 0u;
+    std::uint32_t uncompressed_bytes = 0u;
+    std::uint32_t compressed_bytes = 0u;
+};
+
 class EffectResultStore {
 public:
     explicit EffectResultStore(EffectResultStoreConfig config = {});
@@ -106,12 +113,17 @@ private:
     struct WorkerScratch {
         std::vector<std::uint8_t> shuffled_bytes;
         std::vector<std::uint8_t> compressed_bytes;
+        std::vector<std::uint8_t> compressed_block_bytes;
+        std::vector<EffectResultStoreBlock> compressed_blocks;
         std::vector<std::uint8_t> direct_sample;
         std::vector<std::uint8_t> direct_sample_payload;
         std::vector<std::uint8_t> shuffled_sample;
         std::vector<std::uint8_t> compressed_direct_sample;
         std::vector<std::uint8_t> compressed_shuffled_sample;
         std::vector<std::uint8_t> decompressed_bytes;
+        std::size_t compressed_byte_count = 0u;
+        std::size_t compressed_direct_sample_byte_count = 0u;
+        std::size_t compressed_shuffled_sample_byte_count = 0u;
     };
 
     struct BudgetCleanupResult {
@@ -119,6 +131,11 @@ private:
         std::uint64_t deleted_bytes = 0u;
         std::uint64_t replaced_bytes = 0u;
         std::uint64_t remaining_bytes = 0u;
+    };
+
+    struct LayoutDecision {
+        std::uint32_t alpha_mode = 0u;
+        std::uint32_t compression_layout = 0u;
     };
 
     void startWorkerIfNeeded();
@@ -142,6 +159,8 @@ private:
         const std::string& path,
         const void* header_bytes,
         std::size_t header_byte_count,
+        const EffectResultStoreBlock* block_entries,
+        std::size_t block_entry_count,
         const std::uint8_t* payload_bytes,
         std::size_t payload_byte_count) const;
     bool uploadTopToBottomRgba8(
@@ -170,6 +189,7 @@ private:
     std::unordered_set<std::uint64_t> m_pending_reads;
     std::unordered_set<std::uint64_t> m_pending_writes;
     std::unordered_map<std::uint64_t, CompletedRead> m_completed_reads;
+    std::unordered_map<std::uint64_t, LayoutDecision> m_layout_decision_cache;
     EffectResultStoreStats m_stats;
     bool m_stop_worker = false;
 };

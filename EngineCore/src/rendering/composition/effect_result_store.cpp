@@ -2,6 +2,7 @@
 
 #include "common/log.h"
 #include "common/lz4_compression.h"
+#include "common/numeric_utils.h"
 #include "common/rgba8_shuffle.h"
 #include "common/utilities.h"
 #include "gpu/gl_helpers.h"
@@ -26,7 +27,7 @@ namespace AnimationAPP {
 namespace {
 
 constexpr char kEffectResultStoreExtension[] = ".afxcache";
-constexpr std::uint32_t kEffectResultStoreVersion = 2u;
+constexpr std::uint32_t kEffectResultStoreVersion = 3u;
 constexpr std::uint32_t kEffectResultStorePixelFormatRgba8 = 1u;
 constexpr std::uint32_t kEffectResultStoreColorSpaceLinear = 1u;
 constexpr std::uint32_t kEffectResultStoreLayoutChannelMajorRgba8 = 1u;
@@ -37,6 +38,8 @@ constexpr std::uint32_t kEffectResultStoreAlphaConstant0 = 2u;
 constexpr std::uint32_t kAdaptiveSampleMaxWidth = 128u;
 constexpr std::uint32_t kAdaptiveSampleMaxHeight = 128u;
 constexpr std::size_t kAdaptiveShuffleMinSavedBytes = 256u;
+constexpr std::size_t kLayoutDecisionCacheMaxEntries = 512u;
+constexpr std::size_t kCompressionStripeBytes = 1024u * 1024u;
 constexpr std::array<char, 16u> kEffectResultStoreMagic = {
     'A', 'A', 'P', 'P', '_', 'F', 'X', '_',
     'S', 'T', 'O', 'R', 'E', '\0', '\0', '\0'};
@@ -59,6 +62,8 @@ struct EffectResultStoreHeader {
     std::uint64_t compressed_bytes = 0u;
     std::uint32_t compression_layout = kEffectResultStoreLayoutChannelMajorRgba8;
     std::uint32_t alpha_mode = kEffectResultStoreAlphaStored;
+    std::uint32_t block_count = 0u;
+    std::uint32_t block_table_bytes = 0u;
 };
 #pragma pack(pop)
 
@@ -75,6 +80,21 @@ std::uint64_t pixel_bytes(std::uint32_t width, std::uint32_t height) {
     }
     return static_cast<std::uint64_t>(width) *
            static_cast<std::uint64_t>(height) * 4ull;
+}
+
+std::uint64_t layout_decision_hash(
+    const FrameCacheKey& key,
+    std::uint32_t alpha_mode) {
+    std::uint64_t hash = kHashSeed64;
+    hash = hash_combine(hash, static_cast<std::uint64_t>(key.output_width));
+    hash = hash_combine(hash, static_cast<std::uint64_t>(key.output_height));
+    hash = hash_combine(hash, static_cast<std::uint64_t>(key.quality_tier));
+    hash = hash_combine(hash, key.source_desc_revision);
+    hash = hash_combine(hash, key.target_desc_revision);
+    hash = hash_combine(hash, key.content_revision);
+    hash = hash_combine(hash, key.effect_revision);
+    hash = hash_combine(hash, static_cast<std::uint64_t>(alpha_mode));
+    return hash;
 }
 
 std::int64_t file_time_ns(const fs::file_time_type& value) {
@@ -309,7 +329,9 @@ bool should_use_channel_major(
     std::vector<std::uint8_t>* direct_sample_payload,
     std::vector<std::uint8_t>* shuffled_sample,
     std::vector<std::uint8_t>* compressed_direct_sample,
-    std::vector<std::uint8_t>* compressed_shuffled_sample) {
+    std::size_t* out_compressed_direct_sample_size,
+    std::vector<std::uint8_t>* compressed_shuffled_sample,
+    std::size_t* out_compressed_shuffled_sample_size) {
     std::uint32_t sample_width = 0u;
     std::uint32_t sample_height = 0u;
     if (!make_sample_pixels(
@@ -331,24 +353,74 @@ bool should_use_channel_major(
             sample_height,
             alpha_mode,
             shuffled_sample) ||
-        !compression::lz4_compress_block(
+        !compression::lz4_compress_block_reuse(
             direct_sample_payload->data(),
             direct_sample_payload->size(),
-            compressed_direct_sample) ||
-        !compression::lz4_compress_block(
+            compressed_direct_sample,
+            out_compressed_direct_sample_size) ||
+        !compression::lz4_compress_block_reuse(
             shuffled_sample->data(),
             shuffled_sample->size(),
-            compressed_shuffled_sample)) {
+            compressed_shuffled_sample,
+            out_compressed_shuffled_sample_size)) {
         return true;
     }
-    const std::size_t direct_size = compressed_direct_sample->size();
-    const std::size_t shuffled_size = compressed_shuffled_sample->size();
+    const std::size_t direct_size =
+        out_compressed_direct_sample_size ? *out_compressed_direct_sample_size : 0u;
+    const std::size_t shuffled_size =
+        out_compressed_shuffled_sample_size ? *out_compressed_shuffled_sample_size : 0u;
     if (direct_size <= shuffled_size) {
         return false;
     }
     const std::size_t saved = direct_size - shuffled_size;
     return saved >= kAdaptiveShuffleMinSavedBytes ||
            shuffled_size * 100u <= direct_size * 95u;
+}
+
+bool compress_payload_striped(
+    const std::vector<std::uint8_t>& payload,
+    std::vector<EffectResultStoreBlock>* out_blocks,
+    std::vector<std::uint8_t>* out_compressed_bytes,
+    std::vector<std::uint8_t>* block_scratch) {
+    if (!out_blocks || !out_compressed_bytes || !block_scratch || payload.empty()) {
+        return false;
+    }
+    out_blocks->clear();
+    out_compressed_bytes->clear();
+    const std::size_t block_count =
+        (payload.size() + kCompressionStripeBytes - 1u) / kCompressionStripeBytes;
+    out_blocks->reserve(block_count);
+    out_compressed_bytes->reserve(payload.size() / 2u);
+    for (std::size_t offset = 0u; offset < payload.size(); offset += kCompressionStripeBytes) {
+        const std::size_t remaining = payload.size() - offset;
+        const std::size_t uncompressed_size =
+            (std::min)(remaining, kCompressionStripeBytes);
+        std::size_t compressed_size = 0u;
+        if (!compression::lz4_compress_block_reuse(
+                payload.data() + offset,
+                uncompressed_size,
+                block_scratch,
+                &compressed_size) ||
+            compressed_size == 0u ||
+            uncompressed_size >
+                static_cast<std::size_t>((std::numeric_limits<std::uint32_t>::max)()) ||
+            compressed_size >
+                static_cast<std::size_t>((std::numeric_limits<std::uint32_t>::max)())) {
+            return false;
+        }
+        EffectResultStoreBlock block;
+        block.uncompressed_offset = static_cast<std::uint64_t>(offset);
+        block.compressed_offset =
+            static_cast<std::uint64_t>(out_compressed_bytes->size());
+        block.uncompressed_bytes = static_cast<std::uint32_t>(uncompressed_size);
+        block.compressed_bytes = static_cast<std::uint32_t>(compressed_size);
+        out_blocks->push_back(block);
+        out_compressed_bytes->insert(
+            out_compressed_bytes->end(),
+            block_scratch->data(),
+            block_scratch->data() + compressed_size);
+    }
+    return !out_blocks->empty() && !out_compressed_bytes->empty();
 }
 
 } // namespace
@@ -384,6 +456,7 @@ void EffectResultStore::setConfig(EffectResultStoreConfig config) {
     m_pending_writes.clear();
     m_pending_readbacks.clear();
     m_completed_reads.clear();
+    m_layout_decision_cache.clear();
     m_stats = EffectResultStoreStats{};
     m_stop_worker = false;
 }
@@ -640,6 +713,7 @@ void EffectResultStore::shutdown() {
     m_pending_writes.clear();
     m_pending_readbacks.clear();
     m_completed_reads.clear();
+    m_layout_decision_cache.clear();
     m_stop_worker = false;
 }
 
@@ -900,8 +974,13 @@ void EffectResultStore::processLoadJob(const Job& job, WorkerScratch& scratch) {
         expected_payload_bytes == 0u ||
         header.uncompressed_bytes != expected_payload_bytes ||
         header.compressed_bytes == 0u ||
+        header.block_count == 0u ||
+        header.block_table_bytes !=
+            header.block_count * sizeof(EffectResultStoreBlock) ||
         header.compressed_bytes >
             static_cast<std::uint64_t>((std::numeric_limits<std::size_t>::max)()) ||
+        header.block_table_bytes >
+            static_cast<std::uint32_t>((std::numeric_limits<std::size_t>::max)()) ||
         expected_payload_bytes >
             static_cast<std::uint64_t>((std::numeric_limits<std::size_t>::max)())) {
         in.close();
@@ -910,12 +989,31 @@ void EffectResultStore::processLoadJob(const Job& job, WorkerScratch& scratch) {
         return;
     }
 
-    scratch.compressed_bytes.assign(
-        static_cast<std::size_t>(header.compressed_bytes),
-        0u);
+    const std::size_t compressed_byte_count =
+        static_cast<std::size_t>(header.compressed_bytes);
+    const std::size_t block_table_byte_count =
+        static_cast<std::size_t>(header.block_table_bytes);
+    const std::uint64_t expected_file_size =
+        static_cast<std::uint64_t>(sizeof(EffectResultStoreHeader)) +
+        static_cast<std::uint64_t>(block_table_byte_count) +
+        static_cast<std::uint64_t>(compressed_byte_count);
+    if (file_size < 0 ||
+        static_cast<std::uint64_t>(file_size) != expected_file_size) {
+        in.close();
+        remove_file_if_exists(path);
+        note_load_failure();
+        return;
+    }
+    scratch.compressed_blocks.resize(header.block_count);
+    in.read(
+        reinterpret_cast<char*>(scratch.compressed_blocks.data()),
+        static_cast<std::streamsize>(block_table_byte_count));
+    if (scratch.compressed_bytes.size() < compressed_byte_count) {
+        scratch.compressed_bytes.resize(compressed_byte_count);
+    }
     in.read(
         reinterpret_cast<char*>(scratch.compressed_bytes.data()),
-        static_cast<std::streamsize>(scratch.compressed_bytes.size()));
+        static_cast<std::streamsize>(compressed_byte_count));
     if (!in || in.peek() != std::ifstream::traits_type::eof()) {
         in.close();
         remove_file_if_exists(path);
@@ -924,12 +1022,44 @@ void EffectResultStore::processLoadJob(const Job& job, WorkerScratch& scratch) {
     }
     in.close();
 
-    scratch.decompressed_bytes.clear();
-    if (!compression::lz4_decompress_block(
-            scratch.compressed_bytes.data(),
-            scratch.compressed_bytes.size(),
-            static_cast<std::size_t>(expected_payload_bytes),
-            &scratch.decompressed_bytes)) {
+    scratch.decompressed_bytes.resize(static_cast<std::size_t>(expected_payload_bytes));
+    std::uint64_t expected_uncompressed_offset = 0u;
+    std::uint64_t expected_compressed_offset = 0u;
+    for (const EffectResultStoreBlock& block : scratch.compressed_blocks) {
+        const std::uint64_t uncompressed_end =
+            block.uncompressed_offset + block.uncompressed_bytes;
+        const std::uint64_t compressed_end =
+            block.compressed_offset + block.compressed_bytes;
+        if (block.uncompressed_bytes == 0u ||
+            block.compressed_bytes == 0u ||
+            block.uncompressed_offset != expected_uncompressed_offset ||
+            block.compressed_offset != expected_compressed_offset ||
+            uncompressed_end > expected_payload_bytes ||
+            compressed_end > header.compressed_bytes) {
+            remove_file_if_exists(path);
+            note_load_failure();
+            return;
+        }
+        std::vector<std::uint8_t> block_bytes;
+        if (!compression::lz4_decompress_block(
+                scratch.compressed_bytes.data() + block.compressed_offset,
+                block.compressed_bytes,
+                block.uncompressed_bytes,
+                &block_bytes)) {
+            remove_file_if_exists(path);
+            note_load_failure();
+            return;
+        }
+        std::copy(
+            block_bytes.begin(),
+            block_bytes.end(),
+            scratch.decompressed_bytes.begin() +
+                static_cast<std::ptrdiff_t>(block.uncompressed_offset));
+        expected_uncompressed_offset = uncompressed_end;
+        expected_compressed_offset = compressed_end;
+    }
+    if (expected_uncompressed_offset != expected_payload_bytes ||
+        expected_compressed_offset != header.compressed_bytes) {
         remove_file_if_exists(path);
         note_load_failure();
         return;
@@ -989,22 +1119,38 @@ void EffectResultStore::processStoreJob(Job& job, WorkerScratch& scratch) {
 
     const std::uint32_t alpha_mode =
         alpha_mode_for_pixels(job.pixels_top_to_bottom);
-    const bool use_channel_major = should_use_channel_major(
-        job.pixels_top_to_bottom,
-        job.width,
-        job.height,
-        alpha_mode,
-        &scratch.direct_sample,
-        &scratch.direct_sample_payload,
-        &scratch.shuffled_sample,
-        &scratch.compressed_direct_sample,
-        &scratch.compressed_shuffled_sample);
-    const std::uint32_t compression_layout =
-        use_channel_major ? kEffectResultStoreLayoutChannelMajorRgba8
-                          : kEffectResultStoreLayoutInterleavedRgba8;
+    const std::uint64_t layout_hash =
+        layout_decision_hash(job.key, alpha_mode);
+    std::uint32_t compression_layout = 0u;
+    const auto cached_layout = m_layout_decision_cache.find(layout_hash);
+    if (cached_layout != m_layout_decision_cache.end() &&
+        cached_layout->second.alpha_mode == alpha_mode) {
+        compression_layout = cached_layout->second.compression_layout;
+    } else {
+        const bool use_channel_major = should_use_channel_major(
+            job.pixels_top_to_bottom,
+            job.width,
+            job.height,
+            alpha_mode,
+            &scratch.direct_sample,
+            &scratch.direct_sample_payload,
+            &scratch.shuffled_sample,
+            &scratch.compressed_direct_sample,
+            &scratch.compressed_direct_sample_byte_count,
+            &scratch.compressed_shuffled_sample,
+            &scratch.compressed_shuffled_sample_byte_count);
+        compression_layout = use_channel_major
+            ? kEffectResultStoreLayoutChannelMajorRgba8
+            : kEffectResultStoreLayoutInterleavedRgba8;
+        if (m_layout_decision_cache.size() >= kLayoutDecisionCacheMaxEntries) {
+            m_layout_decision_cache.clear();
+        }
+        m_layout_decision_cache[layout_hash] =
+            LayoutDecision{alpha_mode, compression_layout};
+    }
 
     const bool payload_ready =
-        use_channel_major
+        compression_layout == kEffectResultStoreLayoutChannelMajorRgba8
             ? build_channel_major_payload(
                   job.pixels_top_to_bottom,
                   job.width,
@@ -1022,18 +1168,24 @@ void EffectResultStore::processStoreJob(Job& job, WorkerScratch& scratch) {
         return;
     }
 
-    scratch.compressed_bytes.clear();
-    if (!compression::lz4_compress_block(
-            scratch.shuffled_bytes.data(),
-            scratch.shuffled_bytes.size(),
-            &scratch.compressed_bytes)) {
+    scratch.compressed_byte_count = 0u;
+    if (!compress_payload_striped(
+            scratch.shuffled_bytes,
+            &scratch.compressed_blocks,
+            &scratch.compressed_bytes,
+            &scratch.compressed_block_bytes)) {
         note_store_failure();
         return;
     }
+    scratch.compressed_byte_count = scratch.compressed_bytes.size();
+    const std::uint64_t block_table_bytes =
+        static_cast<std::uint64_t>(scratch.compressed_blocks.size()) *
+        static_cast<std::uint64_t>(sizeof(EffectResultStoreBlock));
 
     const std::uint64_t entry_bytes =
         static_cast<std::uint64_t>(sizeof(EffectResultStoreHeader)) +
-        static_cast<std::uint64_t>(scratch.compressed_bytes.size());
+        block_table_bytes +
+        static_cast<std::uint64_t>(scratch.compressed_byte_count);
     if (m_config.max_bytes != 0u && entry_bytes > m_config.max_bytes) {
         ENGINE_LOG_WARN(
             "EffectResultStore::store - entry exceeds budget key=%s bytes=%llu budget=%llu",
@@ -1076,17 +1228,22 @@ void EffectResultStore::processStoreJob(Job& job, WorkerScratch& scratch) {
     header.uncompressed_bytes =
         static_cast<std::uint64_t>(scratch.shuffled_bytes.size());
     header.compressed_bytes =
-        static_cast<std::uint64_t>(scratch.compressed_bytes.size());
+        static_cast<std::uint64_t>(scratch.compressed_byte_count);
     header.compression_layout = compression_layout;
     header.alpha_mode = alpha_mode;
+    header.block_count =
+        static_cast<std::uint32_t>(scratch.compressed_blocks.size());
+    header.block_table_bytes = static_cast<std::uint32_t>(block_table_bytes);
 
     bool should_enqueue_trim = false;
     if (!writeFile(
             path,
             &header,
             sizeof(header),
+            scratch.compressed_blocks.data(),
+            scratch.compressed_blocks.size(),
             scratch.compressed_bytes.data(),
-            scratch.compressed_bytes.size())) {
+            scratch.compressed_byte_count)) {
         ENGINE_LOG_WARN(
             "EffectResultStore::store - write failed key=%s path=%s",
             frame_cache_key_hash_hex(job.key).c_str(),
@@ -1098,7 +1255,7 @@ void EffectResultStore::processStoreJob(Job& job, WorkerScratch& scratch) {
         ++m_stats.store_writes;
         add_store_bytes(
             &m_stats,
-            static_cast<std::uint64_t>(scratch.compressed_bytes.size()),
+            static_cast<std::uint64_t>(scratch.compressed_byte_count),
             static_cast<std::uint64_t>(scratch.shuffled_bytes.size()));
         m_stats.current_bytes += entry_bytes;
         m_stats.peak_bytes =
@@ -1124,11 +1281,15 @@ bool EffectResultStore::writeFile(
     const std::string& path,
     const void* header_bytes,
     std::size_t header_byte_count,
+    const EffectResultStoreBlock* block_entries,
+    std::size_t block_entry_count,
     const std::uint8_t* payload_bytes,
     std::size_t payload_byte_count) const {
     if (path.empty() ||
         !header_bytes ||
         header_byte_count == 0u ||
+        !block_entries ||
+        block_entry_count == 0u ||
         !payload_bytes ||
         payload_byte_count == 0u) {
         return false;
@@ -1142,6 +1303,10 @@ bool EffectResultStore::writeFile(
     out.write(
         reinterpret_cast<const char*>(header_bytes),
         static_cast<std::streamsize>(header_byte_count));
+    out.write(
+        reinterpret_cast<const char*>(block_entries),
+        static_cast<std::streamsize>(
+            block_entry_count * sizeof(EffectResultStoreBlock)));
     out.write(
         reinterpret_cast<const char*>(payload_bytes),
         static_cast<std::streamsize>(payload_byte_count));
@@ -1280,6 +1445,7 @@ void EffectResultStore::releaseScratchStorage() {
     release_vector_storage(m_upload_float_scratch);
     std::lock_guard<std::mutex> lock(m_mutex);
     m_readback_vector_pool.clear();
+    m_layout_decision_cache.clear();
 }
 
 } // namespace AnimationAPP

@@ -11,6 +11,12 @@ bool lz4_compress_block(
     std::size_t input_size,
     std::vector<std::uint8_t>* out_bytes);
 
+bool lz4_compress_block_reuse(
+    const std::uint8_t* input_bytes,
+    std::size_t input_size,
+    std::vector<std::uint8_t>* out_bytes,
+    std::size_t* out_compressed_size);
+
 bool lz4_decompress_block(
     const std::uint8_t* compressed_bytes,
     std::size_t compressed_size,
