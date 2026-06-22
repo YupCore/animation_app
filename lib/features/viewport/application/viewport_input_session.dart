@@ -74,7 +74,8 @@ bool isEngineBrushTool(ToolId tool) =>
     tool == ToolId.handMovingRight ||
     tool == ToolId.droplet ||
     tool == ToolId.liquify ||
-    tool == ToolId.eraser;
+    tool == ToolId.eraser ||
+    tool == ToolId.paintBucket;
 
 bool isEngineTransformTool(ToolId tool) => tool == ToolId.transform;
 

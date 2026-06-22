@@ -385,6 +385,36 @@ void main() {
     expect(posted.single.type, EnginePointerEventType.cancel);
   });
 
+  test('paint bucket forwards pointer down so the engine can flood fill', () {
+    final session = ViewportInputSession();
+    final posted = <EnginePointerEvent>[];
+    final frame = context(tool: ToolId.paintBucket, engineInitialized: true);
+
+    session.handlePointerDown(
+      const PointerDownEvent(
+        pointer: 7,
+        position: Offset(20, 20),
+        buttons: kPrimaryButton,
+      ),
+      context: frame,
+      postPointer: posted.add,
+    );
+    session.handlePointerUp(
+      const PointerUpEvent(
+        pointer: 7,
+        position: Offset(20, 20),
+        buttons: kPrimaryButton,
+      ),
+      context: frame,
+      postPointer: posted.add,
+    );
+
+    expect(posted.map((event) => event.type), [
+      EnginePointerEventType.down,
+      EnginePointerEventType.up,
+    ]);
+  });
+
   test('eraser forwards pointer stroke like brush', () {
     final session = ViewportInputSession();
     final posted = <EnginePointerEvent>[];
