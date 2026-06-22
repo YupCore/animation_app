@@ -752,8 +752,12 @@ AnimationChannel *ensure_animation_channel(LayerAnimation &animation,
 
   AnimationChannel channel;
   channel.domain = domain;
-  channel.slot_index =
-      domain == PropertyDomain::LayerEffect ? 0u : slot_index;
+  // For LayerEffect, slot_index carries the descriptor's slot_index from
+  // the caller (Flutter) and is preserved as the stable channel key. The
+  // channel is still identified at lookup time by (effect_instance_id,
+  // parameter_id) — see find_animation_channel — so the forced-zero path
+  // here was only masking the caller's intent and broke snapshot reads.
+  channel.slot_index = slot_index;
   channel.component_index = component_index;
   channel.effect_instance_id = effect_instance_id;
   channel.parameter_id = std::string(effect_parameter_id);

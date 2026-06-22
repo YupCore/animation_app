@@ -634,45 +634,20 @@ namespace AnimationAPP
         std::uint32_t property_group_index = 0u;
         std::uint32_t property_channel_index = 0u;
         std::uint32_t keyframe_index = 0u;
-        std::map<std::uint64_t, std::vector<std::string>> effect_parameter_orders;
+        // For LayerEffect, the channel's slot_index carries the descriptor's
+        // slot_index set by the caller (Flutter). Sorting animated parameter
+        // ids at snapshot time would collapse to slot_index=0 whenever any
+        // animatable parameter in the package is un-animated, lighting the
+        // wrong row in the right panel and timeline. Use the stored value
+        // directly.
         for (const AnimatedGroupRef& group : animated_groups) {
-            if (group.domain != PropertyDomain::LayerEffect ||
-                group.effect_instance_id == 0u ||
-                group.effect_parameter_id.empty()) {
-                continue;
-            }
-            auto& parameters = effect_parameter_orders[group.effect_instance_id];
-            if (std::find(parameters.begin(), parameters.end(),
-                          group.effect_parameter_id) == parameters.end()) {
-                parameters.push_back(group.effect_parameter_id);
-            }
-        }
-        for (auto& entry : effect_parameter_orders) {
-            std::sort(entry.second.begin(), entry.second.end());
-        }
-        for (const AnimatedGroupRef& group : animated_groups) {
-            std::uint32_t resolved_slot_index = group.slot_index;
-            if (group.domain == PropertyDomain::LayerEffect) {
-                const auto order_it =
-                    effect_parameter_orders.find(group.effect_instance_id);
-                if (order_it != effect_parameter_orders.end()) {
-                    const auto parameter_it = std::find(
-                        order_it->second.begin(),
-                        order_it->second.end(),
-                        group.effect_parameter_id);
-                    if (parameter_it != order_it->second.end()) {
-                        resolved_slot_index = static_cast<std::uint32_t>(
-                            std::distance(order_it->second.begin(), parameter_it));
-                    }
-                }
-            }
             if (out_property_groups) {
                 EngineAnimatedPropertyGroup summary =
                     engine_animated_property_group_defaults_v1();
                 summary.composition_id = composition->id;
                 summary.layer_id = group.layer->id;
                 summary.domain = static_cast<std::uint32_t>(group.domain);
-                summary.slot_index = resolved_slot_index;
+                summary.slot_index = group.slot_index;
                 summary.channel_start_index = property_channel_index;
                 summary.channel_count =
                     static_cast<std::uint32_t>(group.channels.size());
@@ -689,7 +664,7 @@ namespace AnimationAPP
                     summary.composition_id = composition->id;
                     summary.layer_id = channel_ref.layer->id;
                     summary.domain = static_cast<std::uint32_t>(channel.domain);
-                    summary.slot_index = resolved_slot_index;
+                    summary.slot_index = channel.slot_index;
                     summary.component_index = channel.component_index;
                     summary.keyframe_start_index = keyframe_index;
                     summary.keyframe_count =
@@ -708,7 +683,7 @@ namespace AnimationAPP
                         summary.composition_id = composition->id;
                         summary.layer_id = channel_ref.layer->id;
                         summary.domain = static_cast<std::uint32_t>(channel.domain);
-                        summary.slot_index = resolved_slot_index;
+                        summary.slot_index = channel.slot_index;
                         summary.component_index = channel.component_index;
                         summary.frame_index = keyframe.frame.frame_index;
                         summary.subframe = keyframe.frame.subframe;
