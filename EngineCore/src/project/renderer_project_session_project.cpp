@@ -796,6 +796,7 @@ bool RendererProjectSession::rebuildRuntimeViewForDocument(
 
 bool RendererProjectSession::finalizeCommittedBrushStroke(
     Renderer &renderer, PaintLayerRuntime &active_runtime) {
+    const auto t_total_begin = std::chrono::steady_clock::now();
     ENGINE_LOG(
         "[brush.ws] RendererProjectSession::finalizeCommittedBrushStroke enter active_runtime=%p",
         static_cast<void*>(&active_runtime));
@@ -810,19 +811,36 @@ bool RendererProjectSession::finalizeCommittedBrushStroke(
     return false;
   }
 
+  const auto t_after_lookup = std::chrono::steady_clock::now();
+  ENGINE_LOG(
+      "[brush.t] finalizeCommittedBrushStroke step=lookup_composition_layer elapsed_ms=%.3f",
+      std::chrono::duration<double, std::milli>(t_after_lookup - t_total_begin).count());
+
   DrawingId committed_drawing_id = kInvalidDrawingId;
   if (!resolve_active_raster_drawing_id(m_projectDocument,
                                         &committed_drawing_id)) {
     return false;
   }
 
+  const auto t_after_resolve = std::chrono::steady_clock::now();
+  ENGINE_LOG(
+      "[brush.t] finalizeCommittedBrushStroke step=resolve_drawing_id elapsed_ms=%.3f (cumulative=%.3f)",
+      std::chrono::duration<double, std::milli>(t_after_resolve - t_after_lookup).count(),
+      std::chrono::duration<double, std::milli>(t_after_resolve - t_total_begin).count());
+
   if (!active_runtime.usesBoundedWorkspace()) {
     if (RasterLayerRuntimeState *active_state =
             m_rasterLayerRuntimes.activeState(m_projectDocument)) {
       active_state->last_dirty_rect = active_runtime.lastDirtyRect();
+      const auto t_flush_begin = std::chrono::steady_clock::now();
       if (!flush_paint_workspace_to_tiled_runtime(*active_state)) {
         return false;
       }
+      const auto t_flush_end = std::chrono::steady_clock::now();
+      ENGINE_LOG(
+          "[brush.t] finalizeCommittedBrushStroke step=flush_paint_workspace_to_tiled_runtime elapsed_ms=%.3f (cumulative=%.3f)",
+          std::chrono::duration<double, std::milli>(t_flush_end - t_flush_begin).count(),
+          std::chrono::duration<double, std::milli>(t_flush_end - t_total_begin).count());
     }
   }
 
@@ -833,12 +851,28 @@ bool RendererProjectSession::finalizeCommittedBrushStroke(
   for (const PaintStrokeTileChange &change : stroke_changes) {
     changed_tiles.push_back(change.coord);
   }
+  const auto t_after_collect = std::chrono::steady_clock::now();
+  ENGINE_LOG(
+      "[brush.t] finalizeCommittedBrushStroke step=collect_changed_tiles count=%zu elapsed_ms=%.3f (cumulative=%.3f)",
+      changed_tiles.size(),
+      std::chrono::duration<double, std::milli>(t_after_collect - t_after_resolve).count(),
+      std::chrono::duration<double, std::milli>(t_after_collect - t_total_begin).count());
+
+  const auto t_capture_begin = std::chrono::steady_clock::now();
   if (!captureCommittedBrushStrokeUndo(
           renderer, m_projectDocument.active_composition_id,
           composition->active_layer_id, committed_drawing_id, stroke_changes)) {
     return false;
   }
+  const auto t_capture_end = std::chrono::steady_clock::now();
+  ENGINE_LOG(
+      "[brush.t] finalizeCommittedBrushStroke step=capture_undo elapsed_ms=%.3f (cumulative=%.3f)",
+      std::chrono::duration<double, std::milli>(t_capture_end - t_capture_begin).count(),
+      std::chrono::duration<double, std::milli>(t_capture_end - t_total_begin).count());
+
   active_runtime.clearCommittedStrokeTileChanges();
+
+  const auto t_sync_begin = std::chrono::steady_clock::now();
   if (!this->syncRuntimePayloadTilesToSessionStore(
           committed_drawing_id,
           raster->width,
@@ -846,11 +880,22 @@ bool RendererProjectSession::finalizeCommittedBrushStroke(
           changed_tiles)) {
     return false;
   }
+  const auto t_sync_end = std::chrono::steady_clock::now();
+  ENGINE_LOG(
+      "[brush.t] finalizeCommittedBrushStroke step=sync_payload_tiles tiles=%zu elapsed_ms=%.3f (cumulative=%.3f)",
+      changed_tiles.size(),
+      std::chrono::duration<double, std::milli>(t_sync_end - t_sync_begin).count(),
+      std::chrono::duration<double, std::milli>(t_sync_end - t_total_begin).count());
 
   renderer.m_frameCache.invalidateLayer(
       m_projectDocument.active_composition_id, composition->active_layer_id);
   markLayerPixelsChanged(*composition, *layer);
   renderer.requestCompositionRender();
+  const auto t_total_end = std::chrono::steady_clock::now();
+  ENGINE_LOG(
+      "[brush.t] finalizeCommittedBrushStroke step=invalidate_and_mark elapsed_ms=%.3f TOTAL=%.3f",
+      std::chrono::duration<double, std::milli>(t_total_end - t_sync_end).count(),
+      std::chrono::duration<double, std::milli>(t_total_end - t_total_begin).count());
   return true;
 }
 

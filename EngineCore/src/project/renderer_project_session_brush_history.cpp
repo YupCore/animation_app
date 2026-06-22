@@ -1,8 +1,10 @@
 #include "project/renderer_project_session.h"
 
+#include "common/log.h"
 #include "common/undo_transport.h"
 #include "rendering/renderer.h"
 
+#include <chrono>
 #include <utility>
 
 namespace AnimationAPP {
@@ -149,6 +151,44 @@ void RendererProjectSession::clearUndoStore() {
   m_undoEntries.clear();
 }
 
+void RendererProjectSession::evictOldestBrushUndoEntry() {
+  // Cap brush-stroke undo history so the per-stroke BrushStrokeUndoTile
+  // FBO snapshots do not accumulate forever when the host never calls
+  // releaseBrushStrokeUndoSnapshot. The pending entry (the one just
+  // captured) is always preserved so consume/undo/redo of the current
+  // stroke continues to work; only already-consumed, older entries are
+  // eligible for eviction. Eviction returns the FBO snapshots to the
+  // per-runtime pool via PaintLayerRuntime::returnStrokeTileFbos.
+  constexpr std::size_t kMaxBrushUndoEntries = 64u;
+  if (m_undoEntries.size() <= kMaxBrushUndoEntries) {
+    return;
+  }
+  auto oldest_it = m_undoEntries.end();
+  for (auto it = m_undoEntries.begin(); it != m_undoEntries.end(); ++it) {
+    if (it->second.kind != NativeUndoEntryKind::BrushStroke) {
+      continue;
+    }
+    if (it->second.pending_consume) {
+      continue;
+    }
+    if (oldest_it == m_undoEntries.end() ||
+        it->second.generation < oldest_it->second.generation) {
+      oldest_it = it;
+    }
+  }
+  if (oldest_it == m_undoEntries.end()) {
+    return;
+  }
+  if (oldest_it->second.stroke) {
+    RasterLayerRuntimeState *state =
+        m_rasterLayerRuntimes.findByDrawingId(oldest_it->second.stroke->drawing_id);
+    if (state && state->paint_workspace) {
+      state->paint_workspace->returnStrokeTileFbos(oldest_it->second.stroke->tiles);
+    }
+  }
+  m_undoEntries.erase(oldest_it);
+}
+
 bool RendererProjectSession::consumeBrushStrokeUndoSnapshot(
     std::vector<std::uint8_t> *out_snapshot) {
   if (!out_snapshot) {
@@ -243,6 +283,13 @@ bool RendererProjectSession::captureCommittedBrushStrokeUndo(
   undo_entry.pending_consume = true;
   undo_entry.stroke = std::move(stroke);
   m_undoEntries[undo_entry.id] = std::move(undo_entry);
+  const auto t_evict_begin = std::chrono::steady_clock::now();
+  evictOldestBrushUndoEntry();
+  const auto t_evict_end = std::chrono::steady_clock::now();
+  ENGINE_LOG(
+      "[brush.t] captureCommittedBrushStrokeUndo step=evict_oldest elapsed_ms=%.3f undo_map_size=%zu",
+      std::chrono::duration<double, std::milli>(t_evict_end - t_evict_begin).count(),
+      m_undoEntries.size());
   return true;
 }
 

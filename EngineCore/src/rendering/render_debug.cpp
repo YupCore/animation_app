@@ -61,10 +61,6 @@ bool playback_trace_enabled() {
     return cached_env_truthy("ANIMATIONAPP_PLAYBACK_TRACE");
 }
 
-bool brush_workspace_debug_enabled() {
-    return cached_env_truthy("ANIMATIONAPP_BRUSH_WORKSPACE_DEBUG");
-}
-
 bool input_debug_enabled() {
     return cached_env_truthy("ANIMATIONAPP_INPUT_DEBUG");
 }

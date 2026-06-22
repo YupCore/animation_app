@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <limits>
 #include <utility>
+#include <chrono>
 #include <gtc/matrix_transform.hpp>
 #include <gtc/packing.hpp>
 #include <gtc/type_ptr.hpp>
@@ -1314,7 +1315,12 @@ namespace AnimationAPP {
         mix_seed(static_cast<std::uint32_t>(std::lround(point.position.y * 16.0f)));
         mix_seed(static_cast<std::uint32_t>(std::lround(point.timestamp * 1000000.0)));
         m_strokeState.rngState = stroke_seed == 0u ? 0x6D2B79F5u : stroke_seed;
+        const auto t_tile_begin_begin = std::chrono::steady_clock::now();
         m_strokeTileHistory.beginStroke();
+        const auto t_tile_begin_end = std::chrono::steady_clock::now();
+        ENGINE_LOG(
+            "[brush.t] PaintLayerRuntime::beginStroke step=stroke_tile_history_beginStroke elapsed_ms=%.3f",
+            std::chrono::duration<double, std::milli>(t_tile_begin_end - t_tile_begin_begin).count());
 
         if (usesBoundedWorkspace()) {
             const float radius = std::max(1.0f, m_brushToolState->settings().size.baseValue) * 0.5f + 8.0f;
@@ -1712,8 +1718,17 @@ namespace AnimationAPP {
     {
         if (!m_isDrawing) return;
 
+        const auto t_end_begin = std::chrono::steady_clock::now();
+        ENGINE_LOG("[brush.t] PaintLayerRuntime::endStroke enter");
+
         m_strokeState.finishingStroke = true;
+        const auto t_update_begin = std::chrono::steady_clock::now();
         update();
+        const auto t_update_end = std::chrono::steady_clock::now();
+        ENGINE_LOG(
+            "[brush.t] PaintLayerRuntime::endStroke step=final_update elapsed_ms=%.3f (cumulative=%.3f)",
+            std::chrono::duration<double, std::milli>(t_update_end - t_update_begin).count(),
+            std::chrono::duration<double, std::milli>(t_update_end - t_end_begin).count());
         m_strokeState.finishingStroke = false;
 
         // Apply retroactive end fade if Force Fade Out is enabled
@@ -1723,17 +1738,29 @@ namespace AnimationAPP {
                 m_strokeState.dirtyMax,
                 getLayerWidth(),
                 getLayerHeight());
+            const auto t_fade_begin = std::chrono::steady_clock::now();
             if (!applyEndFadeRerender(fade_dirty)) {
                 m_isDrawing = false;
                 resetStroke();
                 return;
             }
+            const auto t_fade_end = std::chrono::steady_clock::now();
+            ENGINE_LOG(
+                "[brush.t] PaintLayerRuntime::endStroke step=end_fade_rerender elapsed_ms=%.3f (cumulative=%.3f)",
+                std::chrono::duration<double, std::milli>(t_fade_end - t_fade_begin).count(),
+                std::chrono::duration<double, std::milli>(t_fade_end - t_end_begin).count());
         }
 
         m_paintTargets.swapCanvasPingPong();
+        const auto t_finalize_begin = std::chrono::steady_clock::now();
         if (!m_strokeTileHistory.finalize()) {
             ENGINE_LOG("PaintLayerRuntime::endStroke - failed to finalize tile undo history");
         }
+        const auto t_finalize_end = std::chrono::steady_clock::now();
+        ENGINE_LOG(
+            "[brush.t] PaintLayerRuntime::endStroke step=stroke_tile_history_finalize elapsed_ms=%.3f (cumulative=%.3f)",
+            std::chrono::duration<double, std::milli>(t_finalize_end - t_finalize_begin).count(),
+            std::chrono::duration<double, std::milli>(t_finalize_end - t_end_begin).count());
 
         m_isDrawing = false;
         resetStroke();
@@ -1742,6 +1769,10 @@ namespace AnimationAPP {
 #ifdef PLATFORM_ANDROID
         backup();
 #endif
+        const auto t_end_end = std::chrono::steady_clock::now();
+        ENGINE_LOG(
+            "[brush.t] PaintLayerRuntime::endStroke TOTAL=%.3f",
+            std::chrono::duration<double, std::milli>(t_end_end - t_end_begin).count());
     }
 
     bool PaintLayerRuntime::floodFill(

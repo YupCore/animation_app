@@ -125,6 +125,7 @@ private:
   };
 
   void clearUndoStore();
+  void evictOldestBrushUndoEntry();
   bool prepareFreshPayloadSessionStore(
       RasterPayloadStore* out_store,
       std::string* out_session_identity) const;

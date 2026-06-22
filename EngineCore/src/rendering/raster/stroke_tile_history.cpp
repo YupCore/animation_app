@@ -1,7 +1,10 @@
 #include "rendering/raster/stroke_tile_history.h"
 
+#include "common/log.h"
+
 #include "rendering/render_target_desc.h"
 
+#include <chrono>
 #include <utility>
 
 namespace AnimationAPP {
@@ -16,25 +19,15 @@ void StrokeTileHistory::beginStroke() {
     returnFbos(m_committed);
     m_active.clear();
     m_committed.clear();
-
-    constexpr int kTileSize = 256;
-    if (m_layerWidth > 0 && m_layerHeight > 0) {
-        const int tilesX = (m_layerWidth + kTileSize - 1) / kTileSize;
-        const int tilesY = (m_layerHeight + kTileSize - 1) / kTileSize;
-        const int maxTiles = tilesX * tilesY;
-        const int fboCount = maxTiles * 2;
-        constexpr size_t kMaxPoolSize = 256;
-        const int toAllocate = std::min(fboCount, static_cast<int>(kMaxPoolSize - m_fboPool.size()));
-        for (int i = 0; i < toAllocate; ++i) {
-            Framebuffer fbo;
-            if (fbo.create("BrushStrokeUndoTile", make_linear_canvas_desc(kTileSize, kTileSize))) {
-                m_fboPool.push_back(std::move(fbo));
-            }
-        }
-    }
+    // Pool grows lazily via snapshotTile() / checkoutFbo(). Snapshot FBOs
+    // are moved out of the pool into the undo entry at commit time and only
+    // return to the pool after the stroke is consumed/undone, so eager
+    // pre-allocation here would refill the entire layer's worth of FBOs at
+    // the start of every stroke and stall pointer dispatch.
 }
 
 bool StrokeTileHistory::recordBefore(RasterTileCoord coord) {
+    const auto t0 = std::chrono::steady_clock::now();
     if (!m_canonicalRuntime || !m_canonicalRuntime->isInitialized()) {
         return true;
     }
@@ -49,14 +42,23 @@ bool StrokeTileHistory::recordBefore(RasterTileCoord coord) {
         return true;
     }
     change.before_present = m_canonicalRuntime->findTile(coord) != nullptr;
+    const auto t_before_present_set = std::chrono::steady_clock::now();
     if (change.before_present && !snapshotTile(coord, &change.before_framebuffer)) {
         return false;
     }
+    const auto t1 = std::chrono::steady_clock::now();
+    ENGINE_LOG(
+        "[brush.t] StrokeTileHistory::recordBefore coord=(%d,%d) before_present=%d elapsed_ms=%.3f (snapshot_ms=%.3f)",
+        coord.x, coord.y,
+        change.before_present ? 1 : 0,
+        std::chrono::duration<double, std::milli>(t1 - t0).count(),
+        std::chrono::duration<double, std::milli>(t1 - t_before_present_set).count());
     m_active.push_back(std::move(change));
     return true;
 }
 
 bool StrokeTileHistory::recordAfter(RasterTileCoord coord) {
+    const auto t0 = std::chrono::steady_clock::now();
     if (!m_canonicalRuntime || !m_canonicalRuntime->isInitialized()) {
         return true;
     }
@@ -73,27 +75,44 @@ bool StrokeTileHistory::recordAfter(RasterTileCoord coord) {
     }
 
     change->after_present = m_canonicalRuntime->findTile(coord) != nullptr;
+    const auto t_before_snapshot = std::chrono::steady_clock::now();
     if (change->after_present && !snapshotTile(coord, &change->after_framebuffer)) {
         return false;
     }
+    const auto t1 = std::chrono::steady_clock::now();
+    ENGINE_LOG(
+        "[brush.t] StrokeTileHistory::recordAfter coord=(%d,%d) after_present=%d elapsed_ms=%.3f (snapshot_ms=%.3f)",
+        coord.x, coord.y,
+        change->after_present ? 1 : 0,
+        std::chrono::duration<double, std::milli>(t1 - t0).count(),
+        std::chrono::duration<double, std::milli>(t1 - t_before_snapshot).count());
     return true;
 }
 
 bool StrokeTileHistory::finalize() {
+    const auto t0 = std::chrono::steady_clock::now();
     returnFbos(m_committed);
     m_committed.clear();
+    int per_record_calls = 0;
     for (PaintStrokeTileChange& change : m_active) {
         if (!recordAfter(change.coord)) {
             m_committed.clear();
             m_active.clear();
             return false;
         }
+        ++per_record_calls;
         if (!change.before_present && !change.after_present) {
             continue;
         }
         m_committed.push_back(std::move(change));
     }
     m_active.clear();
+    const auto t1 = std::chrono::steady_clock::now();
+    ENGINE_LOG(
+        "[brush.t] StrokeTileHistory::finalize recordAfter_calls=%d committed=%zu elapsed_ms=%.3f",
+        per_record_calls,
+        m_committed.size(),
+        std::chrono::duration<double, std::milli>(t1 - t0).count());
     return true;
 }
 
@@ -118,6 +137,7 @@ PaintStrokeTileChange* StrokeTileHistory::findChange(RasterTileCoord coord) {
 }
 
 bool StrokeTileHistory::snapshotTile(RasterTileCoord coord, Framebuffer* target) {
+    const auto t0 = std::chrono::steady_clock::now();
     if (!target || !m_canonicalRuntime || !m_canonicalRuntime->isInitialized()) {
         return false;
     }
@@ -126,17 +146,29 @@ bool StrokeTileHistory::snapshotTile(RasterTileCoord coord, Framebuffer* target)
     if (raster_rect_empty(bounds)) {
         return false;
     }
+    bool allocated_new = false;
     Framebuffer pooled = checkoutFbo(bounds.width, bounds.height);
     if (pooled.isValid()) {
         *target = std::move(pooled);
     } else {
+        allocated_new = true;
         if (!target->create(
                 "BrushStrokeUndoTile",
                 make_linear_canvas_desc(bounds.width, bounds.height))) {
             return false;
         }
     }
-    return m_canonicalRuntime->copyTileToFramebuffer(coord, *target);
+    const auto t1 = std::chrono::steady_clock::now();
+    const bool copy_ok = m_canonicalRuntime->copyTileToFramebuffer(coord, *target);
+    const auto t2 = std::chrono::steady_clock::now();
+    ENGINE_LOG(
+        "[brush.t] StrokeTileHistory::snapshotTile coord=(%d,%d) size=%dx%d pool_hit=%d copy_ok=%d alloc_ms=%.3f copy_ms=%.3f",
+        coord.x, coord.y, bounds.width, bounds.height,
+        allocated_new ? 0 : 1,
+        copy_ok ? 1 : 0,
+        std::chrono::duration<double, std::milli>(t1 - t0).count(),
+        std::chrono::duration<double, std::milli>(t2 - t1).count());
+    return copy_ok;
 }
 
 Framebuffer StrokeTileHistory::checkoutFbo(int width, int height) {

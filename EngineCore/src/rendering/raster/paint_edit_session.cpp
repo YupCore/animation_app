@@ -4,6 +4,7 @@
 #include "rendering/raster/paint_layer_runtime.h"
 #include "rendering/render_debug.h"
 
+#include <chrono>
 #include <glm.hpp>
 
 namespace AnimationAPP {
@@ -155,7 +156,13 @@ PaintEditSessionResult PaintEditSession::handlePointer(
         m_penDown = false;
         m_penPressure = 1.0f;
         if (m_isDrawing) {
+            const auto t_end_begin = std::chrono::steady_clock::now();
+            ENGINE_LOG("[brush.t] PaintEditSession::pointer phase=END begin runtime.endStroke()");
             runtime.endStroke();
+            const auto t_end_end = std::chrono::steady_clock::now();
+            ENGINE_LOG(
+                "[brush.t] PaintEditSession::pointer phase=END runtime.endStroke() returned elapsed_ms=%.3f",
+                std::chrono::duration<double, std::milli>(t_end_end - t_end_begin).count());
             result.frame_dirty = true;
             result.stroke_committed = true;
             m_isDrawing = false;
