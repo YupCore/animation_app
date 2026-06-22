@@ -1731,21 +1731,34 @@ namespace AnimationAPP {
         float tolerance,
         bool contiguous)
     {
-        if (!isValid()) {
-            return false;
+        if (render_debug_enabled()) {
+            ENGINE_LOG(
+                "[bucket.fill] PaintLayerRuntime::floodFill enter seed=(%d,%d) "
+                "tolerance=%.3f contiguous=%d",
+                seed_x, seed_y, tolerance, contiguous ? 1 : 0);
         }
-        if (usesBoundedWorkspace()) {
-            // Bucket fill always operates on the full layer; bounded
-            // workspaces are stroke-scoped and don't make sense for fill.
+        if (!isValid()) {
+            if (render_debug_enabled()) {
+                ENGINE_LOG("[bucket.fill] PaintLayerRuntime::floodFill reject=invalid");
+            }
             return false;
         }
         const int layer_w = getLayerWidth();
         const int layer_h = getLayerHeight();
         if (layer_w <= 0 || layer_h <= 0) {
+            if (render_debug_enabled()) {
+                ENGINE_LOG("[bucket.fill] PaintLayerRuntime::floodFill reject=empty-layer");
+            }
             return false;
         }
         if (seed_x < 0 || seed_x >= layer_w ||
             seed_y < 0 || seed_y >= layer_h) {
+            if (render_debug_enabled()) {
+                ENGINE_LOG(
+                    "[bucket.fill] PaintLayerRuntime::floodFill reject=seed-out-of-bounds "
+                    "seed=(%d,%d) layer=%dx%d",
+                    seed_x, seed_y, layer_w, layer_h);
+            }
             return false;
         }
 
@@ -1785,15 +1798,78 @@ namespace AnimationAPP {
         if (raster_rect_empty(changed_bounds)) {
             // Nothing matched the seed color; leave the layer untouched and
             // skip the stroke commit so undo history is not polluted.
+            if (render_debug_enabled()) {
+                ENGINE_LOG(
+                    "[bucket.fill] PaintLayerRuntime::floodFill no-match "
+                    "seed=(%d,%d) layer=%dx%d tolerance=%.3f contiguous=%d",
+                    seed_x, seed_y, layer_w, layer_h, clamped_tolerance,
+                    contiguous ? 1 : 0);
+            }
             return true;
+        }
+        if (render_debug_enabled()) {
+            ENGINE_LOG(
+                "[bucket.fill] PaintLayerRuntime::floodFill replaced "
+                "seed=(%d,%d) layer=%dx%d bounds=(%d,%d %dx%d) "
+                "fill_rgba=(0x%04x,0x%04x,0x%04x,0x%04x)",
+                seed_x, seed_y, layer_w, layer_h,
+                changed_bounds.x, changed_bounds.y,
+                changed_bounds.width, changed_bounds.height,
+                static_cast<unsigned>(fill_r), static_cast<unsigned>(fill_g),
+                static_cast<unsigned>(fill_b), static_cast<unsigned>(fill_a));
         }
 
         // Write the modified pixels back to both clean_source and
         // work_dest so the live display already shows the fill.
-        if (!importLinearRgba16(
-                pixels.data(), layer_w, layer_h,
-                /*pixels_top_to_bottom=*/false)) {
-            return false;
+        TiledRasterRuntime* canonical = m_workspaceWindow.canonicalRuntime();
+        const bool has_canonical = canonical && canonical->isInitialized();
+        const bool bounded = usesBoundedWorkspace();
+
+        if (bounded) {
+            // Bounded workspace: m_paintTargets is sized to the workspace
+            // rect, not the full layer, so it cannot hold the full-layer
+            // fill pixels. The compositing path reads from canonical tiles
+            // (not the bounded workspace) in this mode, so commit the
+            // modified full layer directly to canonical via the
+            // rect-preserving import. importLinearRgba16Rect only writes
+            // to tiles that intersect the rect, preserving canonical
+            // contents elsewhere. If canonical does not exist yet, the
+            // fill is dropped (matches the no-canonical branch below).
+            //
+            // The bounded workspace's clean_source/work_dest are a
+            // snapshot of the canonical at the time the workspace was
+            // built, so a brush stroke performed after the fill would
+            // otherwise sample stale pixels for the fill area. Re-hydrate
+            // the workspace from the just-updated canonical so subsequent
+            // strokes blend against the new pixels.
+            if (has_canonical) {
+                if (!canonical->importLinearRgba16Rect(
+                        pixels.data(), layer_w, layer_h,
+                        /*pixels_top_to_bottom=*/false,
+                        RasterIntRect{0, 0, layer_w, layer_h})) {
+                    if (render_debug_enabled()) {
+                        ENGINE_LOG(
+                            "[bucket.fill] PaintLayerRuntime::floodFill reject="
+                            "import-to-canonical-failed bounds=(%d,%d %dx%d)",
+                            changed_bounds.x, changed_bounds.y,
+                            changed_bounds.width, changed_bounds.height);
+                    }
+                    return false;
+                }
+                if (!m_workspaceWindow.refreshFromCanonical()) {
+                    if (render_debug_enabled()) {
+                        ENGINE_LOG(
+                            "[bucket.fill] PaintLayerRuntime::floodFill warn="
+                            "workspace-refresh-failed");
+                    }
+                }
+            }
+        } else {
+            if (!importLinearRgba16(
+                    pixels.data(), layer_w, layer_h,
+                    /*pixels_top_to_bottom=*/false)) {
+                return false;
+            }
         }
 
         m_lastDirtyRect = changed_bounds;
@@ -1804,8 +1880,7 @@ namespace AnimationAPP {
         // meaningful; if it doesn't exist yet, the first fill simply won't be
         // undoable (subsequent fills will be, mirroring the brush pipeline
         // behavior for the very first stroke on a fresh layer).
-        TiledRasterRuntime* canonical = m_workspaceWindow.canonicalRuntime();
-        if (!canonical || !canonical->isInitialized()) {
+        if (!has_canonical) {
             return true;
         }
 
@@ -1820,21 +1895,24 @@ namespace AnimationAPP {
                     coord.y);
             }
         }
-        // Update the canonical tiled runtime so the after-framebuffer
-        // snapshot reflects the post-fill state. The fill rect may not be
-        // tile-aligned, so copy the aligned rect that contains every
-        // affected tile.
-        const RasterIntRect aligned_bounds =
-            align_rect_to_tiles(changed_bounds, layer_w, layer_h);
-        if (!raster_rect_empty(aligned_bounds)) {
-            const Framebuffer* clean_source = m_paintTargets.clean_source;
-            if (clean_source && clean_source->isValid()) {
-                if (!canonical->copyFramebufferRectToTiles(
-                        *clean_source,
-                        aligned_bounds,
-                        aligned_bounds)) {
-                    ENGINE_LOG(
-                        "PaintLayerRuntime::floodFill - failed to copy fill rect to canonical tiles");
+        if (!bounded) {
+            // In unbounded mode the modified pixels live in clean_source;
+            // copy that rect into canonical tiles so the after-framebuffer
+            // snapshot reflects the post-fill state. The fill rect may not
+            // be tile-aligned, so copy the aligned rect that contains every
+            // affected tile. Bounded mode already wrote to canonical above.
+            const RasterIntRect aligned_bounds =
+                align_rect_to_tiles(changed_bounds, layer_w, layer_h);
+            if (!raster_rect_empty(aligned_bounds)) {
+                const Framebuffer* clean_source = m_paintTargets.clean_source;
+                if (clean_source && clean_source->isValid()) {
+                    if (!canonical->copyFramebufferRectToTiles(
+                            *clean_source,
+                            aligned_bounds,
+                            aligned_bounds)) {
+                        ENGINE_LOG(
+                            "PaintLayerRuntime::floodFill - failed to copy fill rect to canonical tiles");
+                    }
                 }
             }
         }

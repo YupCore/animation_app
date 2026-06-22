@@ -3198,6 +3198,7 @@ class EngineService extends _$EngineService {
   void postPointerUnawaited(EnginePointerEvent event) {
     if (!state.initialized) return;
     BridgeTransportMetrics.instance.recordPointerEvent();
+    _logBucketFillPointerEvent('send-async', event);
     _input.invokeMethod<void>(
       'pointerBatch',
       EnginePointerInputBatchV2.encode([event]),
@@ -3207,9 +3208,22 @@ class EngineService extends _$EngineService {
   Future<void> postPointerAwaited(EnginePointerEvent event) async {
     if (!state.initialized) return;
     BridgeTransportMetrics.instance.recordPointerEvent();
+    _logBucketFillPointerEvent('send-sync', event);
     await _input.invokeMethod<void>(
       'pointerBatchSync',
       EnginePointerInputBatchV2.encode([event]),
+    );
+  }
+
+  void _logBucketFillPointerEvent(String lane, EnginePointerEvent event) {
+    if (event.type != EnginePointerEventType.down) {
+      return;
+    }
+    BridgeTransportMetrics.instance.recordBucketFillDebug(
+      'pointer-down lane=$lane kind=${event.kind.name} '
+      'coord=${event.coordinateSpace.name} x=${event.x.toStringAsFixed(2)} '
+      'y=${event.y.toStringAsFixed(2)} pressure=${event.pressure.toStringAsFixed(3)} '
+      'pointerId=${event.pointerId}',
     );
   }
 

@@ -110,6 +110,8 @@ bool BridgeTransportDebugEnabled() {
   return BridgeDebugEnabled() || InputDebugEnabled();
 }
 
+bool RenderDebugEnabled() { return EnvEnabled("ANIMATIONAPP_RENDER_DEBUG"); }
+
 void HostEngineLog(int level, const char *fmt, ...) {
   char message[2300];
   va_list args;
@@ -145,6 +147,22 @@ void HostBridgeTransportLog(const char *fmt, ...) {
 
   char prefixed[2300];
   snprintf(prefixed, sizeof(prefixed), "[bridge.transport] %s", message);
+  HostEngineLog(0, "%s", prefixed);
+}
+
+void HostRenderDebugLog(const char *fmt, ...) {
+  if (!RenderDebugEnabled()) {
+    return;
+  }
+
+  char message[2048];
+  va_list args;
+  va_start(args, fmt);
+  vsnprintf(message, sizeof(message), fmt, args);
+  va_end(args);
+
+  char prefixed[2300];
+  snprintf(prefixed, sizeof(prefixed), "[render.debug] %s", message);
   HostEngineLog(0, "%s", prefixed);
 }
 
@@ -8104,6 +8122,23 @@ void EnginePlugin::HandleInputCall(
     EnginePointerEvent event{};
     std::memcpy(&event, view.events_bytes + index * event_size, sizeof(event));
     events.push_back(event);
+  }
+
+  if (RenderDebugEnabled()) {
+    for (const EnginePointerEvent &event : events) {
+      if (event.phase == ENGINE_POINTER_DOWN) {
+        HostRenderDebugLog(
+            "bucket.fill.bridge receive pointer-down sync=%d kind=%u "
+            "coord_space=%u x=%.2f y=%.2f pressure=%.3f buttons=%u",
+            sync_terminal ? 1 : 0,
+            static_cast<unsigned>(event.kind),
+            static_cast<unsigned>(event.coordinate_space),
+            static_cast<double>(event.x),
+            static_cast<double>(event.y),
+            static_cast<double>(event.pressure),
+            static_cast<unsigned>(event.buttons));
+      }
+    }
   }
 
   if (!sync_terminal) {

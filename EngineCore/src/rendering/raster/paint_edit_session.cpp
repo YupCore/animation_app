@@ -74,6 +74,17 @@ PaintEditSessionResult PaintEditSession::handlePointer(
                 const BrushSettings& fill_settings = runtime.getBrushSettings();
                 const int seed_x = static_cast<int>(std::floor(layer_x));
                 const int seed_y = static_cast<int>(std::floor(layer_y));
+                if (render_debug_enabled()) {
+                    ENGINE_LOG(
+                        "[bucket.fill] PaintEditSession::pointer dispatching floodFill "
+                        "seed=(%d,%d) tolerance=%.3f contiguous=%d "
+                        "brush_color=(%.3f,%.3f,%.3f,%.3f)",
+                        seed_x, seed_y,
+                        fill_settings.fill.tolerance,
+                        fill_settings.fill.contiguous ? 1 : 0,
+                        fill_settings.color.x, fill_settings.color.y,
+                        fill_settings.color.z, fill_settings.color.w);
+                }
                 const bool flood_ok = runtime.floodFill(
                     seed_x,
                     seed_y,
@@ -81,12 +92,9 @@ PaintEditSessionResult PaintEditSession::handlePointer(
                     fill_settings.fill.contiguous);
                 if (render_debug_enabled()) {
                     ENGINE_LOG(
-                        "[render.debug] PaintEditSession::pointer bucket fill seed=(%d,%d) tolerance=%.3f contiguous=%d ok=%d",
-                        seed_x,
-                        seed_y,
-                        fill_settings.fill.tolerance,
-                        fill_settings.fill.contiguous ? 1 : 0,
-                        flood_ok ? 1 : 0);
+                        "[bucket.fill] PaintEditSession::pointer floodFill returned "
+                        "seed=(%d,%d) ok=%d",
+                        seed_x, seed_y, flood_ok ? 1 : 0);
                 }
                 if (flood_ok) {
                     result.frame_dirty = true;

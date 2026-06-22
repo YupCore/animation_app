@@ -1,5 +1,8 @@
 #include "rendering/raster/bucket_fill.h"
 
+#include "common/log.h"
+#include "rendering/render_debug.h"
+
 #include <algorithm>
 #include <array>
 #include <cstdint>
@@ -94,7 +97,24 @@ RasterIntRect run_bucket_fill_scanline(
         fill_g == pixels[seed_index + 1u] &&
         fill_b == pixels[seed_index + 2u] &&
         fill_a == pixels[seed_index + 3u] && tolerance_threshold <= 0.0f) {
+        if (render_debug_enabled()) {
+            ENGINE_LOG(
+                "[bucket.fill] scanline early-return seed-equals-fill "
+                "seed=(%d,%d) layer=%dx%d tolerance=%.3f contiguous=%d",
+                seed_x, seed_y, width, height, tolerance_threshold, contiguous ? 1 : 0);
+        }
         return RasterIntRect{};
+    }
+
+    if (render_debug_enabled()) {
+        ENGINE_LOG(
+            "[bucket.fill] scanline start seed=(%d,%d) layer=%dx%d "
+            "tolerance=%.3f contiguous=%d fill_rgba=(0x%04x,0x%04x,0x%04x,0x%04x) "
+            "seed_rgba=(%.3f,%.3f,%.3f,%.3f)",
+            seed_x, seed_y, width, height, tolerance_threshold, contiguous ? 1 : 0,
+            static_cast<unsigned>(fill_r), static_cast<unsigned>(fill_g),
+            static_cast<unsigned>(fill_b), static_cast<unsigned>(fill_a),
+            seed_r, seed_g, seed_b, seed_a);
     }
 
     // Output bounds (in top-left coords) track the smallest enclosing
@@ -139,7 +159,19 @@ RasterIntRect run_bucket_fill_scanline(
             }
         }
         if (!any_replaced) {
+            if (render_debug_enabled()) {
+                ENGINE_LOG(
+                    "[bucket.fill] scanline global no-match seed=(%d,%d) layer=%dx%d",
+                    seed_x, seed_y, width, height);
+            }
             return RasterIntRect{};
+        }
+        if (render_debug_enabled()) {
+            ENGINE_LOG(
+                "[bucket.fill] scanline global done seed=(%d,%d) layer=%dx%d "
+                "bounds=(%d,%d %dx%d)",
+                seed_x, seed_y, width, height,
+                bounds.x, bounds.y, bounds.width, bounds.height);
         }
         return bounds;
     }
@@ -234,7 +266,19 @@ RasterIntRect run_bucket_fill_scanline(
     }
 
     if (!any_replaced) {
+        if (render_debug_enabled()) {
+            ENGINE_LOG(
+                "[bucket.fill] scanline flood no-match seed=(%d,%d) layer=%dx%d",
+                seed_x, seed_y, width, height);
+        }
         return RasterIntRect{};
+    }
+    if (render_debug_enabled()) {
+        ENGINE_LOG(
+            "[bucket.fill] scanline flood done seed=(%d,%d) layer=%dx%d "
+            "bounds=(%d,%d %dx%d)",
+            seed_x, seed_y, width, height,
+            bounds.x, bounds.y, bounds.width, bounds.height);
     }
     return bounds;
 }

@@ -13,6 +13,8 @@ class BridgeTransportMetrics {
   static final bool _enabled =
       envTruthy(Platform.environment['ANIMATIONAPP_INPUT_DEBUG']) ||
       envTruthy(Platform.environment['ANIMATIONAPP_UNDO_DEBUG']);
+  static final bool _bucketFillDebugEnabled =
+      envTruthy(Platform.environment['ANIMATIONAPP_RENDER_DEBUG']);
   static final BridgeTransportMetrics instance = BridgeTransportMetrics._();
   static const Set<int> _undoCommandTypes = <int>{
     24, // deleteLayerForUndo
@@ -51,6 +53,13 @@ class BridgeTransportMetrics {
       return;
     }
     _log(message);
+  }
+
+  void recordBucketFillDebug(String message) {
+    if (!_bucketFillDebugEnabled) {
+      return;
+    }
+    _log('bucket.fill.bridge $message');
   }
 
   void recordStateCommandBytes(int bytes) {
