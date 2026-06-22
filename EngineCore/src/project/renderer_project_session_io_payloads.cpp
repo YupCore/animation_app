@@ -203,6 +203,18 @@ namespace AnimationAPP
         if (!m_hasActiveProject || !ensurePayloadSessionStore()) {
             return false;
         }
+        std::vector<RasterPayloadDescriptor> descriptors;
+        if (collect_raster_payload_descriptors(m_projectDocument, &descriptors)) {
+            for (const RasterPayloadDescriptor &desc : descriptors) {
+                if (desc.drawing_id == kInvalidDrawingId ||
+                    desc.width == 0u || desc.height == 0u) {
+                    continue;
+                }
+                (void)m_rasterLayerRuntimes.flushEditWorkspace(desc.drawing_id);
+                (void)syncRuntimePayloadToSessionStore(
+                    desc.drawing_id, desc.width, desc.height);
+            }
+        }
         return save_project_runtime_payloads(
             m_projectDocument,
             m_rasterLayerRuntimes,
