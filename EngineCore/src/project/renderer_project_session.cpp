@@ -981,6 +981,22 @@ bool RendererProjectSession::enforceMemoryBudgets() {
 void RendererProjectSession::shutdown()
 {
     m_undoEntries.clear();
+
+    if (m_hasActiveProject) {
+        std::vector<RasterPayloadDescriptor> descriptors;
+        if (collect_raster_payload_descriptors(m_projectDocument, &descriptors)) {
+            for (const RasterPayloadDescriptor &desc : descriptors) {
+                if (desc.drawing_id == kInvalidDrawingId ||
+                    desc.width == 0u || desc.height == 0u) {
+                    continue;
+                }
+                (void)m_rasterLayerRuntimes.flushEditWorkspace(desc.drawing_id);
+                (void)syncRuntimePayloadToSessionStore(
+                    desc.drawing_id, desc.width, desc.height);
+            }
+        }
+    }
+
     clearPayloadSessionStore();
     m_rasterLayerRuntimes.shutdown();
     m_projectDocument = ProjectDocument{};
