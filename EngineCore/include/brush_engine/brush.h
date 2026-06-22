@@ -863,9 +863,12 @@ struct BrushSettings {
         self.blur,
         self.liquify,
         self.airbrush,
-        self.precision,
-        self.fill);
+        self.precision);
 
+    // Field order here MUST match Dart `BrushSettings.writeTo`
+    // (lib/shared/engine/brush_settings/brush_settings.dart): color, smoothing,
+    // sizeFade, opacityFade, fill. Mismatching this makes the brush color
+    // deserialize into garbage and produces a permanently black brush.
     std::array<float, 4> color_values = {
         self.color.x,
         self.color.y,
@@ -885,7 +888,7 @@ struct BrushSettings {
           color_values[0], color_values[1], color_values[2], color_values[3]);
     }
 
-    archive(self.smoothing, self.sizeFade, self.opacityFade);
+    archive(self.smoothing, self.sizeFade, self.opacityFade, self.fill);
   }
 };
 

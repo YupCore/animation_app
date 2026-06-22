@@ -124,8 +124,8 @@ TEST(BrushPresetStoreTest, PresetCrudOverwritesRenamesDeletesAndRejectsInvalidNa
     fs::remove_all(root);
 }
 
-TEST(BrushPresetStoreTest, OnDiskFormatIsBrshV5Uncompressed) {
-    // The on-disk .abp format is BRSH v5: magic + version + payload size
+TEST(BrushPresetStoreTest, OnDiskFormatIsBrshV6Uncompressed) {
+    // The on-disk .abp format is BRSH v6: magic + version + payload size
     // (9-byte header) followed by the raw zpp::serializer payload, no
     // compression. The test verifies the header layout and that the file is
     // exactly header + payload (no trailing bytes).
@@ -155,13 +155,13 @@ TEST(BrushPresetStoreTest, OnDiskFormatIsBrshV5Uncompressed) {
     ASSERT_EQ(std::fread(bytes.data(), 1u, file_size, fp), file_size);
     std::fclose(fp);
 
-    // Magic "BRSH" + version 5 + payload size (u32 LE).
+    // Magic "BRSH" + version 6 + payload size (u32 LE).
     EXPECT_EQ(bytes[0], 'B');
     EXPECT_EQ(bytes[1], 'R');
     EXPECT_EQ(bytes[2], 'S');
     EXPECT_EQ(bytes[3], 'H');
     EXPECT_EQ(bytes[4], AnimationAPP::BrushPreset::VERSION);
-    EXPECT_EQ(bytes[4], 5u);
+    EXPECT_EQ(bytes[4], 6u);
 
     std::uint32_t payload_size = 0;
     std::memcpy(&payload_size, bytes.data() + 5, sizeof(payload_size));

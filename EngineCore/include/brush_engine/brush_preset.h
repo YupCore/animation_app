@@ -12,10 +12,10 @@
  * @file brush_preset.h
  * @brief Compact binary brush preset format for QR code sharing
  *
- * Binary Format (version 5, uncompressed):
+ * Binary Format (version 6, uncompressed):
  * ┌────────────────────────────────────────┐
  * │ Magic Number (4 bytes): "BRSH"         │
- * │ Version (1 byte): 0x05                 │
+ * │ Version (1 byte): 0x06                 │
  * │ Payload Size (4 bytes, LE)            │
  * ├────────────────────────────────────────┤
  * │ Raw zpp::serializer payload            │
@@ -24,9 +24,13 @@
  * Header: 9 bytes total.
  * Payload: BrushSettings serialized with zpp::serializer. No compression.
  *
+ * v6: BrushSettings payload byte layout reordered so `color` lives next to
+ * `smoothing/sizeFade/opacityFade/fill` and matches the Dart `writeTo` order.
+ * v5 payloads are rejected as "unsupported version".
+ *
  * NOTE: the Python helper at EngineCore/scripts/decode_brush.py predates this
  * format and still assumes the old msgpack / zlib pipeline. It is intentionally
- * left broken here; redo it against the BRSH v5 header if anyone needs it
+ * left broken here; redo it against the BRSH v6 header if anyone needs it
  * back.
  */
 
@@ -35,7 +39,7 @@ namespace BrushPreset {
 
     // File format constants
     constexpr uint8_t MAGIC[4] = {'B', 'R', 'S', 'H'};
-    constexpr uint8_t VERSION = 5;
+    constexpr uint8_t VERSION = 6;
     constexpr size_t HEADER_SIZE = 9;  // 4 + 1 + 4
 
     // File extension for this format
