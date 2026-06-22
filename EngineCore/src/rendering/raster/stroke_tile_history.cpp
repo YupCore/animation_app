@@ -46,13 +46,6 @@ bool StrokeTileHistory::recordBefore(RasterTileCoord coord) {
     if (change.before_present && !snapshotTile(coord, &change.before_framebuffer)) {
         return false;
     }
-    const auto t1 = std::chrono::steady_clock::now();
-    ENGINE_LOG(
-        "[brush.t] StrokeTileHistory::recordBefore coord=(%d,%d) before_present=%d elapsed_ms=%.3f (snapshot_ms=%.3f)",
-        coord.x, coord.y,
-        change.before_present ? 1 : 0,
-        std::chrono::duration<double, std::milli>(t1 - t0).count(),
-        std::chrono::duration<double, std::milli>(t1 - t_before_present_set).count());
     m_active.push_back(std::move(change));
     return true;
 }
@@ -79,13 +72,6 @@ bool StrokeTileHistory::recordAfter(RasterTileCoord coord) {
     if (change->after_present && !snapshotTile(coord, &change->after_framebuffer)) {
         return false;
     }
-    const auto t1 = std::chrono::steady_clock::now();
-    ENGINE_LOG(
-        "[brush.t] StrokeTileHistory::recordAfter coord=(%d,%d) after_present=%d elapsed_ms=%.3f (snapshot_ms=%.3f)",
-        coord.x, coord.y,
-        change->after_present ? 1 : 0,
-        std::chrono::duration<double, std::milli>(t1 - t0).count(),
-        std::chrono::duration<double, std::milli>(t1 - t_before_snapshot).count());
     return true;
 }
 
@@ -107,12 +93,6 @@ bool StrokeTileHistory::finalize() {
         m_committed.push_back(std::move(change));
     }
     m_active.clear();
-    const auto t1 = std::chrono::steady_clock::now();
-    ENGINE_LOG(
-        "[brush.t] StrokeTileHistory::finalize recordAfter_calls=%d committed=%zu elapsed_ms=%.3f",
-        per_record_calls,
-        m_committed.size(),
-        std::chrono::duration<double, std::milli>(t1 - t0).count());
     return true;
 }
 
@@ -158,16 +138,7 @@ bool StrokeTileHistory::snapshotTile(RasterTileCoord coord, Framebuffer* target)
             return false;
         }
     }
-    const auto t1 = std::chrono::steady_clock::now();
     const bool copy_ok = m_canonicalRuntime->copyTileToFramebuffer(coord, *target);
-    const auto t2 = std::chrono::steady_clock::now();
-    ENGINE_LOG(
-        "[brush.t] StrokeTileHistory::snapshotTile coord=(%d,%d) size=%dx%d pool_hit=%d copy_ok=%d alloc_ms=%.3f copy_ms=%.3f",
-        coord.x, coord.y, bounds.width, bounds.height,
-        allocated_new ? 0 : 1,
-        copy_ok ? 1 : 0,
-        std::chrono::duration<double, std::milli>(t1 - t0).count(),
-        std::chrono::duration<double, std::milli>(t2 - t1).count());
     return copy_ok;
 }
 

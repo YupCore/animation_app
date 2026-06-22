@@ -283,13 +283,7 @@ bool RendererProjectSession::captureCommittedBrushStrokeUndo(
   undo_entry.pending_consume = true;
   undo_entry.stroke = std::move(stroke);
   m_undoEntries[undo_entry.id] = std::move(undo_entry);
-  const auto t_evict_begin = std::chrono::steady_clock::now();
   evictOldestBrushUndoEntry();
-  const auto t_evict_end = std::chrono::steady_clock::now();
-  ENGINE_LOG(
-      "[brush.t] captureCommittedBrushStrokeUndo step=evict_oldest elapsed_ms=%.3f undo_map_size=%zu",
-      std::chrono::duration<double, std::milli>(t_evict_end - t_evict_begin).count(),
-      m_undoEntries.size());
   return true;
 }
 

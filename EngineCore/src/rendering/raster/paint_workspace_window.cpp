@@ -58,21 +58,6 @@ bool PaintWorkspaceWindow::ensureForWriteRect(
         m_targets->clean_source &&
         m_targets->clean_source->isValid() &&
         rect_contains(m_workspaceRect, workspace_rect);
-        ENGINE_LOG(
-            "[brush.ws] PaintWorkspaceWindow::ensureForWriteRect write=(%d,%d %dx%d) workspace_rect=(%d,%d %dx%d) current_rect=(%d,%d %dx%d) contained=%d",
-            write_rect.x,
-            write_rect.y,
-            write_rect.width,
-            write_rect.height,
-            workspace_rect.x,
-            workspace_rect.y,
-            workspace_rect.width,
-            workspace_rect.height,
-            m_workspaceRect.x,
-            m_workspaceRect.y,
-            m_workspaceRect.width,
-            m_workspaceRect.height,
-            existing_workspace_can_carry ? 1 : 0);
     if (existing_workspace_can_carry) {
         return true;
     }
@@ -89,18 +74,6 @@ bool PaintWorkspaceWindow::rebuild(RasterIntRect workspace_rect) {
     if (raster_rect_empty(workspace_rect)) {
         return false;
     }
-        ENGINE_LOG(
-            "[brush.ws] PaintWorkspaceWindow::rebuild requested=(%d,%d %dx%d) previous_rect=(%d,%d %dx%d) previous_targets_size=%dx%d",
-            workspace_rect.x,
-            workspace_rect.y,
-            workspace_rect.width,
-            workspace_rect.height,
-            m_workspaceRect.x,
-            m_workspaceRect.y,
-            m_workspaceRect.width,
-            m_workspaceRect.height,
-            m_targets ? m_targets->width : 0,
-            m_targets ? m_targets->height : 0);
 
     m_targets->shutdown();
     if (!m_targets->initialize(workspace_rect.width, workspace_rect.height)) {
