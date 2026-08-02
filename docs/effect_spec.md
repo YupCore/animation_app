@@ -1,26 +1,6 @@
-# AnimationAPP Effect Package System — V1 Agent Spec
+# AnimationAPP Effect Package System — Spec
 
-## 1. Purpose
-
-Implement a JSON-based GPU effect package system for AnimationAPP.
-
-The system should let the app load effects from package directories, expose their parameters in the Flutter UI, compile their GLSL shaders, execute their declared GPU operations, and serialize effect instances in project files by logical effect ID.
-
-The system is intended for power users. A user should be able to open an effects folder, copy an existing effect package, edit `effect.json` and shader files, restart or reload the app, and see the new effect appear.
-
-## 2. Non-Goals for V1
-
-Do not implement:
-
-* parameter templates;
-* JavaScript/Lua/Python scripting;
-* packed `.zip`/`.tar` loading;
-* public node-graph editor;
-* full shader authoring UI;
-
-V1 should load unpacked package directories only.
-
-## 3. Package Layout
+## 1. Package Layout
 
 Each effect is one package directory.
 
@@ -49,7 +29,7 @@ assets/effects/grunge/
 
 The engine should treat the package directory as a restricted virtual filesystem. Effect files must not be able to reference paths outside the package root.
 
-## 4. Discovery Model
+## 2. Discovery Model
 
 The engine should scan multiple effect roots.
 
@@ -72,13 +52,13 @@ Discovery order:
 
 Bundled effects should not be modified in-place by normal app workflows. Users can copy bundled effects into the user effect root and edit the copy.
 
-## 5. Effect Application Model
+## 3. Effect Application Model
 
 An effect is an image processor placed in a layer’s effect stack.
 
 Effects must work in two major contexts:
 
-### 5.1 Regular Layer Context
+### 4.1 Regular Layer Context
 
 For a normal renderable layer:
 
@@ -90,7 +70,7 @@ mask      current layer/effect mask texture, if available
 previous  previous frame output of the same effect instance, if available
 ```
 
-### 5.2 Adjustment Layer Context
+### 4.2 Adjustment Layer Context
 
 For an adjustment layer:
 
@@ -102,9 +82,7 @@ mask      adjustment layer mask, if available
 previous  previous frame output of the same effect instance, if available
 ```
 
-V1 does not need a separate `appliesTo` schema field. The renderer should define which layer types can host effects. The package format should assume effects are generic image processors unless the engine later needs restrictions.
-
-## 6. Color Contract
+## 5. Color Contract
 
 All shader-visible color image data must use:
 

@@ -3,6 +3,8 @@
 
 #include <gtest/gtest.h>
 #include <serializer.h>
+#include <array>
+#include <cstring>
 #include <type_traits>
 #include <utility>
 
@@ -228,6 +230,65 @@ TEST(BridgeSerializationTest, BrushSettingsContainOnlyDurableDataFields) {
     EXPECT_FALSE((HasBrushTextureArrayField<BrushSettings>::value));
     EXPECT_FALSE((HasMaskTextureField<MaskingBrushSettings>::value));
     EXPECT_FALSE((HasMaskTextureArrayField<MaskingBrushSettings>::value));
+}
+
+TEST(BridgeSerializationTest, BrushSettingsPayloadMatchesDartWriteToByteOrder) {
+    // Regression for the permanent-black-brush bug. The Dart side
+    // (lib/shared/engine/brush_settings/brush_settings.dart BrushSettings.writeTo)
+    // emits fields in this order: ... precision, color, smoothing, sizeFade,
+    // opacityFade, fill. The native BrushSettings::serialize must read/write
+    // fields in the same byte order so the brush color survives the
+    // Dart -> native round-trip.
+    //
+    // Previously the native serializer read `fill` BEFORE `color`, so on
+    // decode the 16-byte color block landed in `fill` (5 bytes consumed,
+    // garbage trailing bytes) and the next 16 bytes landed in `color`. The
+    // `smoothing` slot defaulted to 0, so decoded.color.x/y/z typically read
+    // as 0 and the brush painted permanently black regardless of swatch.
+    //
+    // The native round-trip test above cannot catch this bug because both
+    // encode and decode use the same broken order. This test pins the wire
+    // order to match Dart: the color block must occupy the 16 bytes
+    // immediately before the trailing 35 bytes
+    // (smoothing + sizeFade + opacityFade + fill).
+    BrushSettings source;
+    source.color = {0.25f, 0.5f, 0.75f, 0.875f};
+    source.smoothing = 0.33f;
+
+    std::vector<std::uint8_t> payload;
+    std::string error;
+    ASSERT_TRUE(Encode(source, payload, &error)) << error;
+
+    // Trailing layout after the fix:
+    //   color (16) + smoothing (4) + sizeFade (13) + opacityFade (13) + fill (5)
+    // = 51 bytes. FadeSettings = 3 f32 + 1 u8 = 13 bytes. FillSettings =
+    // 1 f32 + 1 u8 = 5 bytes.
+    constexpr std::size_t kSmoothingBytes = 4;
+    constexpr std::size_t kFadeBytes = 13;
+    constexpr std::size_t kFillBytes = 5;
+    constexpr std::size_t kColorBytes = 16;
+    constexpr std::size_t kTrailingBytes =
+        kColorBytes + kSmoothingBytes + 2 * kFadeBytes + kFillBytes;
+    ASSERT_GE(payload.size(), kTrailingBytes);
+
+    // The color block must sit at the start of the trailing region.
+    const std::uint8_t* trailing = payload.data() + payload.size() - kTrailingBytes;
+    std::array<std::uint8_t, kColorBytes> expected_color_bytes{};
+    std::memcpy(&expected_color_bytes[0], &source.color.x, 4);
+    std::memcpy(&expected_color_bytes[4], &source.color.y, 4);
+    std::memcpy(&expected_color_bytes[8], &source.color.z, 4);
+    std::memcpy(&expected_color_bytes[12], &source.color.w, 4);
+    EXPECT_EQ(std::memcmp(trailing, expected_color_bytes.data(), kColorBytes), 0)
+        << "color block is not at the position Dart writeTo expects "
+           "(just before smoothing/sizeFade/opacityFade/fill). "
+           "This is the permanent-black-brush byte-order bug.";
+
+    // And the field after color must be smoothing (a f32 in little-endian
+    // matching source.smoothing).
+    std::array<std::uint8_t, kSmoothingBytes> expected_smoothing{};
+    std::memcpy(&expected_smoothing[0], &source.smoothing, 4);
+    EXPECT_EQ(std::memcmp(trailing + kColorBytes, expected_smoothing.data(), kSmoothingBytes), 0)
+        << "smoothing is not immediately after color in the payload.";
 }
 
 TEST(BridgeSerializationTest, DecodeFailsOnTruncatedPayload) {
