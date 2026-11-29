@@ -41,13 +41,13 @@ final class EngineServiceProvider
   }
 }
 
-String _$engineServiceHash() => r'6545a07e261dfe629117756b6a74a4114f8514ac';
+String _$engineServiceHash() => r'0352a202caf47b8f04702c84534d210b6b0b4d3b';
 
 abstract class _$EngineService extends $Notifier<EngineState> {
   EngineState build();
   @$mustCallSuper
   @override
-  void runBuild() {
+  WhenComplete runBuild() {
     final ref = this.ref as $Ref<EngineState, EngineState>;
     final element =
         ref.element
@@ -57,6 +57,6 @@ abstract class _$EngineService extends $Notifier<EngineState> {
               Object?,
               Object?
             >;
-    element.handleCreate(ref, build);
+    return element.handleCreate(ref, build);
   }
 }

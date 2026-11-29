@@ -48,7 +48,7 @@ abstract class _$TimelinePanelController extends $Notifier<TimelinePanelState> {
   TimelinePanelState build();
   @$mustCallSuper
   @override
-  void runBuild() {
+  WhenComplete runBuild() {
     final ref = this.ref as $Ref<TimelinePanelState, TimelinePanelState>;
     final element =
         ref.element
@@ -58,6 +58,6 @@ abstract class _$TimelinePanelController extends $Notifier<TimelinePanelState> {
               Object?,
               Object?
             >;
-    element.handleCreate(ref, build);
+    return element.handleCreate(ref, build);
   }
 }

@@ -147,7 +147,7 @@ abstract class _$TimelineGraphController extends $Notifier<TimelineGraphState> {
   TimelineGraphState build();
   @$mustCallSuper
   @override
-  void runBuild() {
+  WhenComplete runBuild() {
     final ref = this.ref as $Ref<TimelineGraphState, TimelineGraphState>;
     final element =
         ref.element
@@ -157,6 +157,6 @@ abstract class _$TimelineGraphController extends $Notifier<TimelineGraphState> {
               Object?,
               Object?
             >;
-    element.handleCreate(ref, build);
+    return element.handleCreate(ref, build);
   }
 }
