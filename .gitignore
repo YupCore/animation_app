@@ -70,3 +70,4 @@ debug_captures/
 # opencode temp
 .opencode/tmp/
 .mavis/
+.deslop/

@@ -60,7 +60,7 @@ find_program(NINJA_EXECUTABLE ninja REQUIRED
 
 set(_engine_src "${CMAKE_CURRENT_SOURCE_DIR}/../EngineCore")
 set(_engine_bin "${CMAKE_BINARY_DIR}/EngineCore-out")
-set(_engine_msvc_bin "D:/VS2026/VC/Tools/MSVC/14.50.35717/bin/Hostx64/x64")
+get_filename_component(_engine_msvc_bin "${CMAKE_CXX_COMPILER}" DIRECTORY)
 
 # Map Flutter multi-config to a single build type for the Ninja child project.
 # flutter build windows --debug  → CMAKE_BUILD_TYPE=Debug (default here)
@@ -81,6 +81,7 @@ ExternalProject_Add(EngineCoreProject
     "-DCMAKE_C_COMPILER=${_engine_msvc_bin}/cl.exe"
     "-DCMAKE_CXX_COMPILER=${_engine_msvc_bin}/cl.exe"
     "-DCMAKE_LINKER=${_engine_msvc_bin}/link.exe"
+    "-DCMAKE_AR=${_engine_msvc_bin}/lib.exe"
     -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
     "-DCMAKE_BUILD_TYPE=${ENGINE_BUILD_TYPE}"
     -DPLATFORM_DESKTOP=ON
