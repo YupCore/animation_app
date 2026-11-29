@@ -83,13 +83,13 @@ Adding a new effect requires **zero hardcoded UI or C++ per-effect boilerplate**
 - **CMake**
 - **Ninja**
 
+**Steps**
+
 - **Riverpod codegen** (when modifying `@riverpod` providers):
   ```bash
-  dart run build_runner build --delete-conflicting-outputs
+  dart run build_runner build
   ```
 - **Flutter app (Windows):**
   ```bash
-  flutter pub get
-  flutter run -d windows
+  flutter run -d windows --release
   ```
-  *(CMake builds `EngineCore` as part of the Windows runner and copies the vendored FFmpeg runtime DLLs.)*
