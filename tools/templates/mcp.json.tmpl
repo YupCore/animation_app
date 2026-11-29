@@ -1,0 +1,26 @@
+{
+  "mcpServers": {
+    "clangd": {
+      "command": "clangd-mcp-server",
+      "env": {
+        "PROJECT_ROOT": "{{REPO_ROOT}}/EngineCore",
+        "COMPILE_COMMANDS_DIR": "{{REPO_ROOT}}/EngineCore/out/build/x64-debug",
+        "CLANGD_PATH": "{{CLANGD_PATH}}",
+        "CLANGD_ARGS": "--background-index"
+      },
+      "alwaysAllow": [
+        "*"
+      ]
+    },
+    "renderdoc_mcp": {
+      "command": "python",
+      "args": ["-m", "renderdoc_mcp"],
+      "env": {
+        "RENDERDOC_MODULE_PATH": "{{RENDERDOC_MODULE_PATH}}"
+      },
+      "alwaysAllow": [
+        "*"
+      ]
+    }
+  }
+}

@@ -55,12 +55,20 @@ add_subdirectory(${FLUTTER_MANAGED_DIR})
 # Windows toolchain.
 include(ExternalProject)
 
-find_program(NINJA_EXECUTABLE ninja REQUIRED
-  HINTS "D:/source/ninja" ENV PATH)
-
 set(_engine_src "${CMAKE_CURRENT_SOURCE_DIR}/../EngineCore")
 set(_engine_bin "${CMAKE_BINARY_DIR}/EngineCore-out")
 get_filename_component(_engine_msvc_bin "${CMAKE_CXX_COMPILER}" DIRECTORY)
+
+# Optional fallback to Ninja bundled with Visual Studio.
+get_filename_component(_vs_ninja_dir
+  "${_engine_msvc_bin}/../../../../../../../Common7/IDE/CommonExtensions/Microsoft/CMake/Ninja"
+  ABSOLUTE
+)
+find_program(NINJA_EXECUTABLE ninja REQUIRED
+  HINTS
+    ENV NINJA_DIR
+    "${_vs_ninja_dir}"
+)
 
 # Map Flutter multi-config to a single build type for the Ninja child project.
 # flutter build windows --debug  → CMAKE_BUILD_TYPE=Debug (default here)

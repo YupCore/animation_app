@@ -1,8 +1,8 @@
 CompileFlags:
   Add:
-    - -ID:/source/animation_app/windows/flutter/ephemeral/cpp_client_wrapper/include
-    - -ID:/source/animation_app/windows/flutter/ephemeral
-    - -ID:/source/animation_app/EngineCore/include
+    - -I../flutter/ephemeral/cpp_client_wrapper/include
+    - -I../flutter/ephemeral
+    - -I../../EngineCore/include
     - -std=c++17
     - -DWIN32_LEAN_AND_MEAN
     - -DNOMINMAX

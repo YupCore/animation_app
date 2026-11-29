@@ -1,0 +1,16 @@
+[mcp_servers.clangd]
+command = "clangd-mcp-server"
+env = { PROJECT_ROOT = "{{REPO_ROOT}}", CLANGD_PATH = "{{CLANGD_PATH}}", CLANGD_ARGS = "{{CLANGD_ARGS}}", WORKSPACE_CONFIG_PATH = "{{REPO_ROOT}}/clangd-workspaces.json" }
+cwd = "{{REPO_ROOT}}"
+startup_timeout_sec = 20
+tool_timeout_sec = 60
+
+[mcp_servers.renderdoc_mcp]
+command = "python"
+args = ["-m", "renderdoc_mcp"]
+env = { RENDERDOC_MODULE_PATH = "{{RENDERDOC_MODULE_PATH}}" }
+startup_timeout_sec = 20
+tool_timeout_sec = 60
+
+[features]
+codex_hooks = true

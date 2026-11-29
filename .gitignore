@@ -71,3 +71,9 @@ debug_captures/
 .opencode/tmp/
 .mavis/
 .deslop/
+
+# Local machine-specific dev & agent tooling configs (generated via tools/setup_dev_env.py)
+clangd-workspaces.json
+.mcp.json
+.codex/config.toml
+opencode.jsonc

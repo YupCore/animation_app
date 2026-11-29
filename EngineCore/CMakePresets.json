@@ -15,8 +15,7 @@
         "CMAKE_C_COMPILER": "cl",
         "CMAKE_CXX_COMPILER": "cl",
         "CMAKE_LINKER": "link",
-        "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
-        "CMAKE_MAKE_PROGRAM": "D:/source/ninja/ninja.exe"
+        "CMAKE_EXPORT_COMPILE_COMMANDS": "ON"
       },
       "condition": {
         "type": "equals",
@@ -30,16 +29,10 @@
       "generator": "Ninja",
       "binaryDir": "${sourceDir}/out/build/${presetName}",
       "installDir": "${sourceDir}/out/install/${presetName}",
-      "toolchainFile": "H:/Android_SDK/ndk/27.0.12077973/build/cmake/android.toolchain.cmake",
+      "toolchainFile": "${sourceDir}/cmake/android.toolchain.cmake",
       "cacheVariables": {
         "ANDROID_PLATFORM": "android-21",
-        "ANDROID_STL": "c++_static",
-        "CMAKE_MAKE_PROGRAM": "H:/Android_SDK/cmake/3.22.1/bin/ninja.exe"
-      },
-      "condition": {
-        "type": "equals",
-        "lhs": "${hostSystemName}",
-        "rhs": "Windows"
+        "ANDROID_STL": "c++_static"
       }
     },
     {

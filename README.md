@@ -73,7 +73,15 @@ Adding a new effect requires **zero hardcoded UI or C++ per-effect boilerplate**
 
 ---
 
-## Building / Development Notes
+## Building
+
+**Requirements**
+
+- **Windows 11 /w Developer Mode ON**
+- **VS2026(with C++)**
+- **Flutter SDK(3.44.8>=)**
+- **CMake**
+- **Ninja**
 
 - **Riverpod codegen** (when modifying `@riverpod` providers):
   ```bash

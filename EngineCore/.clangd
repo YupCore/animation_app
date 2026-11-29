@@ -1,5 +1,5 @@
 CompileFlags:
-  CompilationDatabase: D:/source/animation_app/EngineCore/out/build/x64-debug
+  CompilationDatabase: out/build/x64-debug
 
 Diagnostics:
   ClangTidy:
